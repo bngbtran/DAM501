@@ -1,0 +1,1332 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HaiChau Hotspots · Bản đồ kiểu khu vực</title>
+<meta name="theme-color" content="#11171D">
+<meta name="description" content="HaiChau Hotspots — phân tích khu vực ẩm thực Đà Nẵng theo cơ cấu loại hình kinh doanh.">
+<link rel="icon" type="image/svg+xml" href="brand/hch-app-icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+/* HaiChau Hotspots — bố cục theo mẫu MarketMap: thanh trên + bộ lọc nền tối, bản đồ 3D ở giữa, thẻ chi tiết nổi bên phải.
+   Màu lấy từ bộ nhận diện brand/: xanh #4A90B5 · ngọc #5CC3C1 · cam san hô #F28C5B · cát #F7CF8F · mực #1F3A4D · kem #FAEBD3
+   (bản tối: #7FB7D6 · #6FD6D3 · #FF9F73 · chữ #F3EEE6 · nền #11171D). Thẻ sáng là mặc định; menu tài khoản đổi sang tối. */
+:root{
+  --chrome:#11171D; --chrome-2:#172029; --chrome-3:#1F2A35; --chrome-line:#2A3743; --chrome-ink:#F3EEE6; --chrome-muted:#9AA8B4;
+  --b-blue:#4A90B5; --b-teal:#5CC3C1; --b-coral:#F28C5B; --b-sand:#F7CF8F; --b-cream:#FAEBD3;
+  --accent:#2E6E92; --accent-ink:#2A6688; --accent-soft:#E2EFF6; --on-accent:#FFFFFF;
+  --up:#17795A; --down:#BF4128;
+  --card:#FFFFFF; --card-2:#F8F4EC; --card-line:#ECE5D8; --card-ink:#1F3A4D; --card-muted:#56697A;
+  --navy:#1F3A4D; --star:#B9770E;
+  --shadow:0 10px 30px rgba(15,27,46,.18); --shadow-sm:0 2px 8px rgba(15,27,46,.18);
+  --font-ui:"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --accent:#7FB7D6; --accent-ink:#9CCBE5; --accent-soft:#1B3241; --on-accent:#11171D;
+  --up:#5FD3A5; --down:#FF9B85;
+  --card:#172029; --card-2:#1F2A35; --card-line:#2A3743; --card-ink:#F3EEE6; --card-muted:#9AA8B4;
+  --star:#F7CF8F; color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--chrome);color:var(--card-ink);font:400 14px/1.45 var(--font-ui);font-feature-settings:"tnum" 1,"cv11" 1;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+
+.page{display:grid;grid-template-rows:72px 1fr;height:100%}
+.shell{display:grid;grid-template-columns:280px 1fr;min-height:0}
+
+/* ---------- Thanh trên ---------- */
+.topbar{display:grid;grid-template-columns:280px 1fr 280px;align-items:center;background:var(--chrome);color:var(--chrome-ink);border-bottom:1px solid var(--chrome-line);padding:0 24px 0 22px;z-index:30}
+.brand{display:flex;align-items:center;gap:12px;min-width:0;text-decoration:none;color:inherit}
+.brand .logo{display:block;height:29px;width:auto;margin-bottom:5px}
+.brand small{display:block;font-size:12.5px;color:var(--chrome-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.search{position:relative;width:100%;max-width:582px;justify-self:center}
+.search input{width:100%;height:42px;border:1px solid transparent;background:#FFFFFF;color:#1F3A4D;border-radius:12px;padding:0 46px 0 18px;font:400 14.5px var(--font-ui);box-shadow:0 1px 2px rgba(0,0,0,.2);transition:box-shadow .2s var(--ease)}
+.search input:focus{outline:none;box-shadow:0 0 0 3px rgba(127,183,214,.55)}
+.search input::placeholder{color:#6B7689}
+.search>svg{position:absolute;right:15px;top:12px;width:18px;height:18px;color:#1F3A4D;pointer-events:none}
+.results{position:absolute;left:0;right:0;top:50px;background:var(--card);color:var(--card-ink);border:1px solid var(--card-line);border-radius:12px;box-shadow:0 12px 32px rgba(15,27,46,.22);padding:6px;list-style:none;margin:0;max-height:400px;overflow:auto;z-index:40;animation:pop .16s var(--ease)}
+.results li button{display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:9px 10px;cursor:pointer;font-size:13.5px}
+.results li button:hover,.results li button[aria-selected="true"]{background:var(--card-2)}
+.results .dot{width:10px;height:10px;border-radius:50%}
+.results .kind{font-size:11px;color:var(--card-muted)}
+.results .sub{display:block;font-size:11.5px;color:var(--card-muted)}
+.results .none{padding:10px;color:var(--card-muted);font-size:13px}
+.top-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;position:relative}
+.icon-btn{position:relative;width:40px;height:40px;display:grid;place-items:center;border:0;background:transparent;border-radius:10px;cursor:pointer;color:var(--chrome-ink);transition:background .15s}
+.icon-btn:hover{background:var(--chrome-2)}
+.icon-btn svg{width:22px;height:22px}
+.icon-btn .badge{position:absolute;top:7px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--b-coral);box-shadow:0 0 0 2px var(--chrome)}
+.user{display:flex;align-items:center;gap:12px;border:0;background:transparent;padding:4px 6px 4px 4px;border-radius:999px;cursor:pointer;color:var(--chrome-ink);transition:background .15s}
+.user:hover{background:var(--chrome-2)}
+.avatar img{display:block}
+.avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--b-cream);color:var(--navy);font-weight:600;font-size:14.5px;letter-spacing:.02em}
+.user .name{font-size:14.5px;font-weight:500;white-space:nowrap}
+.user svg{width:16px;height:16px;color:var(--chrome-muted)}
+.menu{position:absolute;top:52px;right:0;width:320px;background:var(--card);color:var(--card-ink);border:1px solid var(--card-line);border-radius:14px;box-shadow:0 16px 40px rgba(15,27,46,.28);padding:8px;z-index:50;animation:pop .16s var(--ease);transform-origin:top right}
+.menu h4{margin:6px 10px 8px;font-size:12px;font-weight:600;color:var(--card-muted);text-transform:uppercase;letter-spacing:.05em}
+.menu .item{display:grid;grid-template-columns:20px 1fr auto;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-radius:9px;padding:10px;font-size:13.5px;cursor:pointer}
+.menu .item:hover{background:var(--card-2)}
+.menu .item svg{width:18px;height:18px;color:var(--card-muted)}
+.menu .item small{display:block;color:var(--card-muted);font-size:12px;margin-top:1px}
+.menu .item .state{font-size:12px;color:var(--card-muted)}
+.menu hr{border:0;border-top:1px solid var(--card-line);margin:6px 4px}
+.notes{list-style:none;margin:0;padding:0}
+.notes li{display:grid;grid-template-columns:10px 1fr;gap:12px;padding:10px;font-size:13px;line-height:1.5;border-radius:9px}
+.notes li+li{border-top:1px solid var(--card-line);border-radius:0}
+.notes li i{width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--accent)}
+.notes li i.warn{background:#F59E0B}
+.notes small{display:block;color:var(--card-muted);font-size:12px}
+@keyframes pop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
+
+/* ---------- Bộ lọc (trái, nền navy) ---------- */
+.filters{background:var(--chrome);color:var(--chrome-ink);overflow:auto;padding:20px 22px 22px;scrollbar-width:thin;scrollbar-color:var(--chrome-line) transparent}
+.filters h2{font-size:17px;font-weight:600;margin:0 0 16px}
+.fgroup{margin-bottom:20px}
+.fl{display:block;font-size:14px;font-weight:500;margin:0 0 9px}
+.sel{position:relative}
+.sel svg.lead{position:absolute;left:13px;top:12px;width:18px;height:18px;color:var(--chrome-ink);pointer-events:none}
+.sel select{appearance:none;-webkit-appearance:none;width:100%;height:42px;border:1px solid var(--chrome-line);border-radius:10px;background:var(--chrome-2);color:var(--chrome-ink);padding:0 36px 0 42px;font:400 13.5px var(--font-ui);cursor:pointer;transition:border-color .15s,background .15s;text-overflow:ellipsis}
+.sel select:hover{border-color:#3D4C5B;background:var(--chrome-3)}
+.sel select option{color:#1F3A4D;background:#fff}
+.sel::after{content:"";position:absolute;right:16px;top:15px;width:7px;height:7px;border-right:2px solid var(--chrome-ink);border-bottom:2px solid var(--chrome-ink);transform:rotate(45deg);pointer-events:none}
+.cats{display:grid;gap:1px}
+.cat{display:grid;grid-template-columns:20px 18px 1fr 20px;gap:10px;align-items:center;padding:6px 0;font-size:14px;border-radius:8px;transition:background .15s}
+.cat .dot{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 -2px 0 rgba(0,0,0,.15)}
+.cat input{appearance:none;-webkit-appearance:none;width:19px;height:19px;margin:0;border-radius:5px;border:1.5px solid #46525E;background:transparent;cursor:pointer;display:grid;place-items:center;transition:background .15s,border-color .15s}
+.cat input::after{content:"";width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px) scale(0);transition:transform .15s var(--ease)}
+.cat input:checked::after{transform:rotate(45deg) translate(-1px,-1px) scale(1)}
+.cat input[data-k="map"]:checked{background:#6B7A88;border-color:#6B7A88}
+.cat input[data-k="chart"]:checked{background:var(--b-blue);border-color:var(--b-blue)}
+.cats-head{display:grid;grid-template-columns:20px 18px 1fr 20px;gap:10px;font-size:11px;color:var(--chrome-muted);margin-bottom:2px}
+.cats-head span:last-child{grid-column:4;justify-self:end;white-space:nowrap}
+.cats-head span:first-child{grid-column:1/4;white-space:nowrap}
+.switch{display:flex;align-items:center;gap:12px;padding:8px 0;font-size:14px;cursor:pointer}
+.switch input{appearance:none;-webkit-appearance:none;width:34px;height:20px;border-radius:999px;background:#2F3B47;position:relative;margin:0;cursor:pointer;flex:none;transition:background .2s}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .2s var(--ease)}
+.switch input:checked{background:var(--b-blue)}
+.switch input:checked::after{transform:translateX(14px)}
+.btn-outline{width:100%;height:42px;display:flex;align-items:center;justify-content:center;gap:9px;background:transparent;color:var(--chrome-ink);border:1px solid #33414E;border-radius:10px;cursor:pointer;font-size:14px;margin-top:8px;transition:background .15s,transform .1s}
+.btn-outline:hover{background:var(--chrome-2)}
+.btn-outline:active{transform:scale(.98)}
+.btn-outline svg{width:17px;height:17px}
+
+/* ---------- Bản đồ ---------- */
+.map-wrap{position:relative;min-width:0;background:#F1EBE1;overflow:hidden}
+#map{position:absolute;inset:0}
+.loading{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:linear-gradient(180deg,#F6F1E8,#ECE4D7);transition:opacity .5s var(--ease)}
+.loading.done{opacity:0;pointer-events:none}
+.loading div{display:flex;align-items:center;gap:12px;color:#1F3A4D;font-size:13.5px;background:#fff;padding:12px 18px;border-radius:12px;box-shadow:var(--shadow-sm)}
+.loading i{width:18px;height:18px;border-radius:50%;border:2.5px solid #E2D9CA;border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.mctl{position:absolute;z-index:10;display:flex;gap:10px}
+.mctl.tl{top:22px;left:18px;flex-direction:column}
+.mctl.br{bottom:76px;right:406px;flex-direction:column;align-items:center;gap:14px}
+.north{width:46px;height:46px;border-radius:50%;border:0;background:var(--navy);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.3);transition:transform .15s}
+.north:hover{transform:scale(1.05)}
+.north svg{width:26px;height:26px}
+.mbtn{width:38px;height:38px;display:grid;place-items:center;background:#FFFFFF;color:#1F3A4D;border:0;border-radius:9px;box-shadow:var(--shadow-sm);cursor:pointer;transition:background .15s,transform .1s}
+.mbtn:hover{background:#F8F4EC}
+.mbtn:active{transform:scale(.95)}
+.mbtn svg{width:20px;height:20px}
+.mbtn[aria-pressed="true"]{background:var(--accent);color:#fff}
+.zoom-group{display:flex;flex-direction:column;background:#fff;border-radius:9px;box-shadow:var(--shadow-sm);overflow:hidden}
+.zoom-group .mbtn{box-shadow:none;border-radius:0}
+.zoom-group .mbtn+.mbtn{border-top:1px solid #ECE5D8}
+/* Hàng đáy bản đồ: thước tỷ lệ bên trái, chú thích loại hình ở giữa */
+.bottombar{position:absolute;z-index:10;left:18px;right:420px;bottom:16px;display:flex;align-items:flex-end;gap:14px;pointer-events:none}
+.bottombar>*{pointer-events:auto}
+.scalebar{flex:none;background:rgba(255,255,255,.96);color:#1F3A4D;border-radius:10px;box-shadow:var(--shadow-sm);padding:9px 16px 10px}
+.scalebar .lbls{position:relative;height:14px;font-size:11px}
+.scalebar .lbls span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.scalebar .bar{height:7px;border:1.5px solid #1F3A4D;border-top:0;margin-top:2px;position:relative;transition:width .2s}
+.scalebar .bar i{position:absolute;top:0;bottom:0;width:1.5px;background:#1F3A4D}
+.legend{margin:0 auto;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;align-items:center;background:rgba(255,255,255,.96);color:#1F3A4D;border-radius:12px;box-shadow:var(--shadow-sm);padding:12px 18px;font-size:12px;white-space:nowrap}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{width:12px;height:12px;border-radius:50%;display:inline-block}
+
+.maplibregl-popup{animation:pop .18s var(--ease)}
+.maplibregl-popup-content{background:var(--card);color:var(--card-ink);border-radius:12px;box-shadow:0 10px 30px rgba(15,27,46,.25);padding:12px 14px;font:13px/1.5 var(--font-ui);min-width:210px}
+.maplibregl-popup-tip{border-top-color:var(--card)!important;border-bottom-color:var(--card)!important}
+.maplibregl-popup-close-button{color:var(--card-muted);font-size:18px;padding:2px 8px}
+.pn{font-weight:600;font-size:14px;padding-right:14px}
+.pm{color:var(--card-muted)}
+.pq{color:var(--card-muted);font-style:italic;margin-top:4px}
+.star{color:var(--star)}
+.draw-layer{position:absolute;inset:0;z-index:8;cursor:crosshair;touch-action:none;outline:2px dashed var(--accent);outline-offset:-2px}
+.draw-layer svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.draw-hint{position:absolute;top:22px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;font-size:12.5px;padding:8px 14px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.25);pointer-events:none;white-space:nowrap}
+.toast{position:absolute;z-index:30;left:50%;top:22px;transform:translateX(-50%);background:var(--navy);color:#fff;font-size:13px;padding:9px 16px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.3);animation:pop .2s var(--ease)}
+
+/* ---------- Thẻ chi tiết (phải, nổi trên bản đồ) ---------- */
+.detail{position:absolute;z-index:12;top:8px;right:8px;bottom:8px;width:378px;background:var(--card);color:var(--card-ink);border-radius:14px;box-shadow:var(--shadow);overflow:auto;overscroll-behavior:contain;padding:20px 22px 24px;scrollbar-width:thin;scrollbar-color:var(--card-line) transparent}
+.detail>.in{animation:fadeIn .28s var(--ease)}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.dhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.dhead h2{font-size:18px;font-weight:600;margin:0}
+.x{border:0;background:none;color:var(--card-muted);width:32px;height:32px;border-radius:8px;cursor:pointer;display:grid;place-items:center;transition:background .15s}
+.x:hover{background:var(--card-2);color:var(--card-ink)}
+.x svg{width:18px;height:18px}
+.zrow{display:flex;align-items:center;gap:10px;padding:8px 0 2px}
+.zrow .dot{width:14px;height:14px;border-radius:50%;flex:none}
+.zrow b{font-size:15.5px;font-weight:600}
+.zrow .pill{margin-left:auto;font-size:12px;font-weight:500;padding:5px 11px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);white-space:nowrap}
+.zsub{font-size:12.5px;color:var(--card-muted);margin:2px 0 4px 24px}
+.sec{padding:18px 0;border-bottom:1px solid var(--card-line)}
+.sec:last-child{border-bottom:0}
+.sec h3{font-size:14.5px;font-weight:600;margin:0 0 14px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sec h3 small{font-size:11.5px;font-weight:400;color:var(--card-muted)}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart .grow{transform-box:fill-box;transform-origin:bottom;animation:grow .55s var(--ease) both}
+@keyframes grow{from{transform:scaleY(0)}to{transform:none}}
+.chart .draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .8s var(--ease) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.tip{position:absolute;pointer-events:none;background:var(--navy);color:#fff;font-size:12px;line-height:1.5;padding:7px 10px;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.25);white-space:nowrap;z-index:5;transform:translate(-50%,-100%)}
+.tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.rows{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+.rows li{display:grid;grid-template-columns:16px 1fr auto;gap:12px;align-items:center;font-size:14px;padding:5px 0}
+.rows .dot{width:16px;height:16px;border-radius:50%}
+.rows .v{font-weight:600}
+.rows .v small{color:var(--card-muted);font-weight:400;margin-left:8px;display:inline-block;min-width:44px;text-align:right}
+.rows li.link{cursor:pointer;border-radius:8px;padding:6px 8px;margin:0 -8px;transition:background .15s}
+.rows li.link:hover{position:relative;z-index:1;background:var(--accent-soft);box-shadow:0 0 0 1px var(--accent),0 0 14px color-mix(in srgb,var(--accent) 45%,transparent)}
+.boxes{display:grid;grid-template-columns:1fr 1fr;background:var(--card-2);border:1px solid var(--card-line);border-radius:12px;margin-top:16px}
+.box{padding:12px 14px;display:grid;grid-template-columns:22px 1fr;gap:3px 12px;align-items:center}
+.box+.box{border-left:1px solid var(--card-line)}
+.box svg{width:20px;height:20px;color:var(--card-muted);grid-row:span 2}
+.box span{font-size:11.5px;color:var(--card-muted)}
+.box b{font-size:15px;font-weight:600}
+.tabs{position:relative;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card-2);border-radius:10px;padding:3px;margin-bottom:14px}
+.tabs .thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/3);background:var(--accent);border-radius:8px;box-shadow:0 1px 3px rgba(46,110,146,.35);transition:transform .25s var(--ease)}
+.tabs button{position:relative;border:0;background:none;border-radius:8px;padding:8px 0;font-size:13px;cursor:pointer;color:var(--card-muted);transition:color .2s}
+.tabs button[aria-selected="true"]{color:var(--on-accent);font-weight:500}
+.leg{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;font-size:12px;color:var(--card-muted)}
+.leg span{display:inline-flex;align-items:center;gap:7px}
+.leg i{width:9px;height:9px;border-radius:50%}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.kw{font-size:12.5px;padding:5px 11px;border-radius:999px;background:var(--card-2);border:1px solid var(--card-line)}
+.top{list-style:none;margin:0;padding:0}
+.top li+li{border-top:1px solid var(--card-line)}
+.why-k{font-size:11.5px;font-weight:600;letter-spacing:.03em;color:var(--card-muted);margin:14px 0 8px}
+.why-c{background:var(--card-2);border:1px solid var(--card-line);border-radius:12px;padding:12px 14px}
+.why-c+.why-c{margin-top:8px}
+.why-h{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;font-weight:600}
+.lift{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.lift.up,.rows .v.up{color:var(--up)}
+.lift.down,.rows .v.down{color:var(--down)}
+.why-n{font-size:12.5px;color:var(--card-muted);margin-top:3px}
+.why-n b{font-size:16px;font-weight:700;color:var(--card-ink)}
+.why-bar{position:relative;height:8px;border-radius:4px;background:var(--card-line);margin:9px 0 6px}
+.why-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.why-bar s{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--card-ink)}
+.why-d{font-size:11.5px;color:var(--card-muted)}
+.maplibregl-ctrl-bottom-left{bottom:72px}
+.ztabs{position:sticky;top:-20px;z-index:3;display:grid;grid-template-columns:repeat(5,1fr);margin:12px -22px 0;padding:0 14px;background:var(--card);border-bottom:1px solid var(--card-line)}
+.ztabs button{border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;padding:11px 0 10px;font-size:12.5px;white-space:nowrap;cursor:pointer;color:var(--card-muted);transition:color .2s,border-color .2s}
+.ztabs button:hover{color:var(--card-ink)}
+.ztabs button[aria-selected="true"]{color:var(--accent-ink);border-bottom-color:var(--accent);font-weight:600}
+.tier+.tier{margin-top:18px}
+.tier-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:13.5px;margin-bottom:4px}
+.tier-h b{font-weight:600}
+.tier-h small{font-size:11.5px;color:var(--card-muted);margin-left:8px;font-weight:400}
+.star.low{color:var(--down)}
+.cmt .pq{font-size:12.5px;line-height:1.45;margin:0 0 10px;white-space:pre-line}
+.sp{display:flex;justify-content:space-between;align-items:center;gap:10px;width:calc(100% + 16px);margin:0 -8px;padding:9px 8px;text-align:left;background:none;border:0;border-radius:8px;font-size:13.5px;cursor:pointer;transition:background .15s}
+.sp:hover{position:relative;z-index:1;background:var(--accent-soft);box-shadow:0 0 0 1px var(--accent),0 0 14px color-mix(in srgb,var(--accent) 45%,transparent)}
+.sp[aria-pressed="true"]{background:var(--accent-soft)}
+.sp .p{font-size:12px;color:var(--card-muted);white-space:nowrap}
+.note{font-size:12.5px;color:var(--card-muted);margin:0}
+.metrics{display:grid;grid-template-columns:repeat(2,1fr);background:var(--card-2);border:1px solid var(--card-line);border-radius:12px}
+.metrics div{padding:10px 14px}
+.metrics div:nth-child(even){border-left:1px solid var(--card-line)}
+.metrics div:nth-child(n+3){border-top:1px solid var(--card-line)}
+.metrics b{display:block;font-size:15px;font-weight:600}
+.metrics span{font-size:11.5px;color:var(--card-muted)}
+.tagline{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#A4441A;background:#FCE7DB;padding:2px 7px;border-radius:5px;margin-left:6px;vertical-align:1px}
+:root[data-theme="dark"] .tagline{color:#FFB592;background:#3A2219}
+.btn-primary{width:100%;height:42px;border:0;border-radius:10px;background:var(--accent);color:var(--on-accent);font-weight:500;cursor:pointer}
+
+@media (max-width:1280px){
+  .shell{grid-template-columns:256px 1fr}
+  .topbar{grid-template-columns:256px 1fr 230px}
+  .user .name{display:none}
+  .detail{width:340px}
+  .mctl.br{right:364px}
+  .bottombar{right:380px}
+  .legend{gap:6px 12px;padding:10px 13px;font-size:11.5px}
+}
+@media (max-width:900px){
+  body{overflow:auto}
+  .page{display:block;height:auto}
+  .topbar{grid-template-columns:1fr auto;grid-template-areas:"brand act" "search search";gap:12px;padding:12px 16px 14px;position:sticky;top:0}
+  .brand{grid-area:brand}.top-actions{grid-area:act}.search{grid-area:search;max-width:none}
+  .brand small{display:none}
+  .brand .logo{height:24px;margin:0}
+  .shell{display:flex;flex-direction:column}
+  .map-wrap{order:1;display:flex;flex-direction:column;background:var(--card);overflow:visible}
+  #map{position:relative;height:62vh;min-height:380px;scroll-margin-top:124px}
+  .loading{bottom:auto;height:max(62vh,380px)}
+  .detail{position:static;width:auto;border-radius:0;box-shadow:none;overflow:visible;scroll-margin-top:124px}
+  .filters{order:2}
+  .legend{display:none}
+  .mctl.br{bottom:auto;right:16px;top:calc(max(62vh,380px) - 170px)}
+  .bottombar{right:auto;left:16px;bottom:auto;top:calc(max(62vh,380px) - 60px)}
+  .menu{position:fixed;top:64px;right:12px;left:12px;width:auto}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<div class="page">
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="HaiChau Hotspots — trang chủ">
+      <span><img class="logo" src="brand/hch-logo-dark.svg" alt="HaiChau Hotspots" width="182" height="29"><small>Phân tích khu vực · Hiểu rõ thị trường ẩm thực</small></span>
+    </a>
+    <div class="search" role="search">
+      <input id="q" type="search" autocomplete="off" placeholder="Tìm kiếm khu vực, địa điểm, loại hình kinh doanh..." aria-label="Tìm kiếm" aria-controls="results" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <ul class="results" id="results" role="listbox" hidden></ul>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="btn-bell" type="button" aria-label="Thông báo" aria-haspopup="true" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span class="badge" id="bell-badge" hidden></span>
+      </button>
+      <button class="user" id="btn-user" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Tài khoản và cài đặt">
+        <span class="avatar"><img src="brand/hch-mark-ink.svg" alt="" width="20" height="20"></span><span class="name">Nhóm DAM501</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="menu" id="menu-bell" role="dialog" aria-label="Thông báo" hidden><h4>Thông báo</h4><ul class="notes" id="notes"></ul></div>
+      <div class="menu" id="menu-user" role="menu" hidden>
+        <h4>Cài đặt</h4>
+        <button class="item" id="mi-base" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg><span>Nền bản đồ<small>Bản đồ thương hiệu hoặc ảnh vệ tinh</small></span><span class="state" id="mi-base-state"></span></button>
+        <button class="item" id="mi-theme" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg><span>Giao diện<small>Thẻ chi tiết sáng hoặc tối</small></span><span class="state" id="mi-theme-state"></span></button>
+        <hr>
+        <button class="item" id="mi-load" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m0 0-4 4m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>Nạp dữ liệu<small>Mở một file areas.json khác</small></span><span></span></button>
+      </div>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="filters" aria-label="Bộ lọc">
+      <h2>Bộ lọc</h2>
+      <div class="fgroup">
+        <label class="fl" for="f-place">Địa điểm</label>
+        <div class="sel"><svg class="lead" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7.5 7.5 0 0 0-7.5 7.5C4.5 15.1 12 22 12 22s7.5-6.9 7.5-12.5A7.5 7.5 0 0 0 12 2Zm0 10.2a2.7 2.7 0 1 1 0-5.4 2.7 2.7 0 0 1 0 5.4Z"/></svg>
+          <select id="f-place"></select></div>
+      </div>
+      <div class="fgroup">
+        <label class="fl" for="f-size">Diện tích mỗi vùng</label>
+        <div class="sel"><svg class="lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg>
+          <select id="f-size">
+            <option value="all">Tất cả diện tích</option>
+            <option value="s">Dưới 0,25 km²</option>
+            <option value="m">0,25 – 0,75 km²</option>
+            <option value="l">Trên 0,75 km²</option>
+          </select></div>
+      </div>
+      <div class="fgroup">
+        <label class="fl" for="f-cat">Loại hình kinh doanh</label>
+        <div class="sel"><svg class="lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 10h18l-1.5-5h-15Z"/><path d="M5 10v10h14V10M9 20v-5h6v5"/></svg>
+          <select id="f-cat"></select></div>
+      </div>
+      <div class="fgroup">
+        <label class="fl" for="f-type">Kiểu khu vực</label>
+        <div class="sel"><svg class="lead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>
+          <select id="f-type"></select></div>
+      </div>
+      <div class="fgroup">
+        <p class="fl">Các loại hình</p>
+        <div class="cats-head" aria-hidden="true"><span>Bản đồ</span><span>Biểu đồ</span></div>
+        <div class="cats" id="f-cats"></div>
+      </div>
+      <div class="fgroup">
+        <p class="fl">Hiển thị</p>
+        <label class="switch"><input type="checkbox" id="t-zones" checked> Vùng phân tích</label>
+        <label class="switch"><input type="checkbox" id="t-bars" checked> Biểu đồ 3D theo vùng</label>
+        <label class="switch"><input type="checkbox" id="t-labels" checked> Nhãn diện tích vùng</label>
+      </div>
+      <button class="btn-outline" id="btn-reset-filters" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        Đặt lại bộ lọc
+      </button>
+    </aside>
+
+    <main class="map-wrap">
+      <div id="map" aria-label="Bản đồ 3D các vùng phân tích ẩm thực Đà Nẵng"></div>
+      <div class="loading" id="loading"><div><i></i><span id="loading-text">Đang tải bản đồ…</span></div></div>
+      <div class="mctl tl">
+        <button class="north" id="btn-north" type="button" title="Về hướng Bắc" aria-label="Về hướng Bắc">
+          <svg id="compass" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5 6.6 20.2 12 16.6l5.4 3.6Z"/></svg>
+        </button>
+        <button class="mbtn" id="btn-draw" type="button" aria-pressed="false" title="Khoanh vùng tự do" aria-label="Khoanh vùng tự do">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21c-2 0-3-1.2-3-2.5S5.3 16 7 16c4 0 13-1 13-7.5C20 5 16.4 3 12 3S4 5.2 4 8.5c0 2 1.3 3.4 3 4"/></svg>
+        </button>
+      </div>
+      <div class="mctl br">
+        <div class="zoom-group">
+          <button class="mbtn" id="btn-zin" type="button" aria-label="Phóng to"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button class="mbtn" id="btn-zout" type="button" aria-label="Thu nhỏ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+        </div>
+        <button class="mbtn" id="btn-fit" type="button" title="Về khung nhìn ban đầu" aria-label="Về khung nhìn ban đầu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+      </div>
+      <div class="bottombar">
+        <div class="scalebar" id="scalebar" aria-hidden="true"></div>
+        <div class="legend" id="legend" aria-label="Chú thích loại hình"></div>
+      </div>
+      <div class="draw-layer" id="draw-layer" hidden><svg><polyline id="draw-line" fill="none" stroke-width="2" stroke-dasharray="5 4"/></svg><span class="draw-hint">Kéo để khoanh vùng · Esc để huỷ</span></div>
+      <aside class="detail" id="detail" aria-live="polite" aria-label="Chi tiết vùng"></aside>
+    </main>
+  </div>
+</div>
+<input type="file" id="file-input" accept=".json,application/json" hidden>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+/* Ranh giới phường (sau sắp xếp 2025) dùng cho bộ lọc Địa điểm */
+const WARDS = [{"name":"S\u01a1n Tr\u00e0","c":[16.09399,108.2375],"b":{"type":"LineString","coordinates":[[108.2475680018273,16.07942999848688],[108.24755700185882,16.079962998610725],[108.2467020025438,16.08007899901092],[108.24655900213,16.079801998863783],[108.24647200166982,16.07978999854736],[108.24485100177758,16.08041399924013],[108.24595500237821,16.083207998613105],[108.24417100235351,16.083842998748015],[108.24430600223933,16.084161999223173],[108.24350200174008,16.08432799874434],[108.24347900176612,16.0842049991431],[108.24260300192196,16.084486998677765],[108.24213300220053,16.082825998957702],[108.24052800194266,16.083395998607237],[108.2396220017123,16.08360699850191],[108.24079800168673,16.08636199867896],[108.24082600213528,16.08681199853165],[108.24000700230536,16.085956998534026],[108.23677800217251,16.088930998544946],[108.23259600216423,16.084654998816454],[108.23192800165913,16.085403998723972],[108.22986200208668,16.08401499918687],[108.2295600021612,16.083906998510383],[108.22963200192254,16.083526998914586],[108.23007400200888,16.08247399901147],[108.23029500205283,16.08214899875287],[108.22997200192006,16.082004998348136],[108.22957400197798,16.08201199851178],[108.22956200221857,16.07876299873798],[108.22643300176655,16.07872799849331],[108.2262130019223,16.08184099859024],[108.22560100243425,16.08485399914094],[108.22500100236064,16.08715399870173],[108.22426200222561,16.089383998529843],[108.22202700223251,16.09491899881343],[108.22191600250197,16.095419998459377],[108.21990826321758,16.108749096884047],[108.21811017495727,16.11],[108.3,16.11],[108.3,16.10362969143575],[108.29941745166573,16.104325258414487],[108.29890910118523,16.10462598811566],[108.29704127852057,16.105179883139254],[108.29588452234063,16.10528955976265],[108.29556768544292,16.105406247838488],[108.29534013268415,16.10563409018084],[108.29517876899993,16.105661237035843],[108.29314012791865,16.105171038049676],[108.2921707763379,16.105584386750568],[108.29160592086629,16.105613799037705],[108.29123122613561,16.105508162986997],[108.28929807789027,16.104484092034976],[108.28858018048275,16.10427812050315],[108.2875995707254,16.104319686600746],[108.28708176447826,16.104011544087477],[108.28656240800528,16.10392777657309],[108.28576882424913,16.103345838096136],[108.28451329774047,16.102033980807423],[108.2836276393984,16.100914485462354],[108.28337272695921,16.100439538704855],[108.2830552714552,16.10023000223835],[108.28201425983838,16.09908528255817],[108.28196036314648,16.098823897155892],[108.28179930804296,16.098886685200213],[108.28169059025436,16.098782933683303],[108.28156717874697,16.098541603161937],[108.2815182471578,16.098127623089514],[108.28143250285419,16.098066840871244],[108.28124643992754,16.098135751091174],[108.28105443951353,16.097977359753845],[108.28078802540027,16.097944017853578],[108.28039302467639,16.097371067451856],[108.28023764609648,16.0973165215647],[108.27997892997449,16.09742548440676],[108.27979997083989,16.09710679290015],[108.27966886242187,16.097119851430712],[108.27917753192797,16.097501833683744],[108.27796300531533,16.097756892473114],[108.27740059641687,16.097446072906767],[108.27710817334079,16.097147949562853],[108.27684385191283,16.097214882728963],[108.27674911017864,16.09712824513632],[108.2765142077645,16.097276123046143],[108.2760773927274,16.097091660976684],[108.27599838265202,16.097389703450187],[108.27560111437148,16.09757297419774],[108.27548727434481,16.09771700880593],[108.2750090412784,16.09879901198593],[108.27428238968874,16.098879692564818],[108.27319696568173,16.098806142907534],[108.27254823488984,16.098559667732527],[108.27205938341288,16.098495202823027],[108.2704928355134,16.098020342758343],[108.2700144322834,16.097573120064204],[108.2697594017534,16.096934965768178],[108.26985167775034,16.09684506224053],[108.26985973514115,16.096664184247466],[108.26959815209821,16.096544096256512],[108.26962402977934,16.0961372302569],[108.26989534919363,16.095865850389973],[108.26970755080163,16.095766911079068],[108.26954698967343,16.09583733341084],[108.26928637303573,16.09538620025434],[108.26821608531648,16.095249842730087],[108.26761637687412,16.094887835617886],[108.26743777691341,16.09489826422687],[108.26737479479536,16.095111194082847],[108.26802070315391,16.095621603785936],[108.26796640388984,16.095848278392427],[108.26740719352438,16.09612214781713],[108.26723932286988,16.096299720857104],[108.26662125500229,16.097037422064865],[108.266715530789,16.097121948854404],[108.26656378139386,16.097337224968804],[108.26634836423337,16.0972482561762],[108.26582897274521,16.097758113648116],[108.26553935787395,16.098194716805466],[108.26557777519324,16.09838949315674],[108.26493603584547,16.098937194652667],[108.26436474711748,16.099815440056123],[108.26432670901484,16.099928753878103],[108.26448597725577,16.100691263987706],[108.26482215409884,16.10116479425767],[108.2649032857665,16.101451979175998],[108.26474707811619,16.101827682625856],[108.26446345976044,16.102091287522903],[108.26388705238362,16.10227353037833],[108.26464884806367,16.101865606678512],[108.2647957620523,16.10165564571202],[108.26483940663896,16.101323101879995],[108.26438150300996,16.101145412184337],[108.2622671028999,16.101969538827333],[108.26158708495414,16.102100712707788],[108.2600591768916,16.101826191374517],[108.25840403406191,16.101142673909415],[108.25673910583166,16.100159045813978],[108.25545883478856,16.099137827570754],[108.25501570802567,16.098683850062503],[108.25384944073323,16.097127822671155],[108.25319382704951,16.09592774400718],[108.25286714068228,16.09499993723184],[108.2523566994613,16.09309789994632],[108.25166579649513,16.09119031703083],[108.25064133504915,16.08951734747958],[108.24985504191991,16.087842513419183],[108.24954679200859,16.08700470969854],[108.24891911669765,16.08474321161282],[108.24860887397826,16.083340335771723],[108.24853321793552,16.082531831654137],[108.24828814566813,16.081876776086208],[108.24809247575374,16.080642941429403],[108.24789487408346,16.08011660489702],[108.24783016470933,16.07934393945984],[108.2475680018273,16.07942999848688]]}},{"name":"An H\u1ea3i","c":[16.07012,108.23681],"b":{"type":"LineString","coordinates":[[108.23779000254176,16.05379899861753],[108.23702400237106,16.053341998841017],[108.2366400018183,16.053197998418945],[108.23578400209793,16.052105998916804],[108.23519200192527,16.05158799922011],[108.2343470025555,16.051222999081205],[108.23315800211144,16.051086999221077],[108.23219800199104,16.05144099858356],[108.23184500164092,16.051475998369373],[108.22883700180009,16.05105999921615],[108.22798400222149,16.052065999039208],[108.22685000223684,16.054024998989824],[108.22686800190702,16.057731998675596],[108.22706900199307,16.061852998353167],[108.22710000195212,16.065831998999386],[108.22643300176655,16.07872799849331],[108.22956200221857,16.07876299873798],[108.22957400197798,16.08201199851178],[108.22997200192006,16.082004998348136],[108.23029500205283,16.08214899875287],[108.23007400200888,16.08247399901147],[108.22963200192254,16.083526998914586],[108.2295600021612,16.083906998510383],[108.22986200208668,16.08401499918687],[108.23192800165913,16.085403998723972],[108.23259600216423,16.084654998816454],[108.23677800217251,16.088930998544946],[108.24000700230536,16.085956998534026],[108.24082600213528,16.08681199853165],[108.24079800168673,16.08636199867896],[108.2396220017123,16.08360699850191],[108.24052800194266,16.083395998607237],[108.24213300220053,16.082825998957702],[108.24260300192196,16.084486998677765],[108.24347900176612,16.0842049991431],[108.24350200174008,16.08432799874434],[108.24430600223933,16.084161999223173],[108.24417100235351,16.083842998748015],[108.24595500237821,16.083207998613105],[108.24485100177758,16.08041399924013],[108.24647200166982,16.07978999854736],[108.24655900213,16.079801998863783],[108.2467020025438,16.08007899901092],[108.24755700185882,16.079962998610725],[108.2475680018273,16.07942999848688],[108.24783016470933,16.07934393945984],[108.24761122094023,16.078336729190575],[108.24750583620491,16.077269540167613],[108.24736628732938,16.076805929934036],[108.2473649441097,16.07628678460577],[108.24723434882276,16.075730664148736],[108.24725957287586,16.075227692642244],[108.24698349400269,16.073924421580152],[108.24697388689349,16.072368359902804],[108.24668586037019,16.071633856992705],[108.24673902727001,16.07112731308626],[108.24664981275104,16.070688712634944],[108.24676157436845,16.069930014907108],[108.24670273648996,16.069195551796465],[108.24674012006024,16.066826795257594],[108.24666972211524,16.065987716825813],[108.24679381615388,16.06540151270827],[108.24689881707394,16.063969440436047],[108.24694266298401,16.06224943822202],[108.2474420098491,16.060455332710944],[108.24744217069511,16.059897435367382],[108.24772501888732,16.05842845249004],[108.24770591027979,16.05797890193932],[108.2480073792478,16.056752418576245],[108.23779000254176,16.05379899861753]]}},{"name":"X\u00e3 B\u00e0 N\u00e0","c":[16.01482,108.16473],"b":{"type":"MultiLineString","coordinates":[[[108.1630500021319,16.03370099844681],[108.16340500172312,16.033007998753114],[108.16347900184284,16.032702999098102],[108.16324900211212,16.032212998727502],[108.16331400251165,16.031763998662203],[108.16338600223166,16.031554999059345],[108.16379500193332,16.031273998630013],[108.1642570022336,16.030094999007332],[108.16464200195628,16.02804499835349],[108.16438300222602,16.027486999063917],[108.16396200199631,16.027194998891005],[108.16215100244715,16.026644998653143],[108.16152800252975,16.025967998356847],[108.16026200238231,16.02398199917618],[108.16,16.023758078684256],[108.16,16.033226934139496],[108.16045800194624,16.03318899864398],[108.16077200172349,16.033326999141693],[108.16220500169655,16.034964999224844],[108.1630500021319,16.03370099844681]],[[108.16205000170184,16.024053998494974],[108.16262200218208,16.024089999210705],[108.1628600022578,16.024025998818814],[108.16331300227209,16.023486999143717],[108.16421800210445,16.023039998581385],[108.16431000199906,16.022859998355738],[108.16430300211877,16.022649998582846],[108.16439300193075,16.02254599847022],[108.16531900176741,16.02210899889799],[108.16544000172641,16.02188099908074],[108.16536500237301,16.020923998606516],[108.16541000208282,16.020542999190027],[108.16576100185257,16.02016499873611],[108.16616100191862,16.01988899839745],[108.16600800261061,16.01966499882808],[108.16599800256628,16.01939999908875],[108.16650800178626,16.018620999235477],[108.16759500221154,16.01903499884257],[108.16789200214346,16.018347998767826],[108.16829800255402,16.018295998839218],[108.16859700217657,16.018070998745852],[108.1689190023219,16.01746799904557],[108.16911000221808,16.017517998509128],[108.16978200212888,16.01618799858344],[108.17035100212864,16.016423998337526],[108.17064700199268,16.015727998805847],[108.16828900201638,16.013912999066935],[108.16648500232756,16.011927998353997],[108.16097500194743,16.009557998600574],[108.16000300189506,16.009210998636824],[108.16018700208325,16.00863099859943],[108.16007200219401,16.00857499856329],[108.16,16.008408493585737],[108.16,16.023702075503078],[108.16205000170184,16.024053998494974]]]}},{"name":"C\u1ea9m L\u1ec7","c":[16.02148,108.20929],"b":{"type":"LineString","coordinates":[[108.16007200219401,16.00857499856329],[108.16018700208325,16.00863099859943],[108.16000300189506,16.009210998636824],[108.16097500194743,16.009557998600574],[108.16648500232756,16.011927998353997],[108.16828900201638,16.013912999066935],[108.17081600202636,16.015858998660253],[108.17194600179684,16.016493998939268],[108.17289500184931,16.016648998959866],[108.1738210025635,16.01701399911496],[108.17506600202879,16.018454998756376],[108.1755220020142,16.019125998961723],[108.1762650021241,16.019639998490508],[108.17664300232286,16.019767999093993],[108.17776500195575,16.019898998343034],[108.17795400253902,16.019997998657423],[108.17813400197792,16.01980699851286],[108.1799040017098,16.016762998582458],[108.1816860021567,16.01632799853893],[108.18174600213334,16.01609999867293],[108.18225900225899,16.016142998800767],[108.18260300190249,16.01604099844002],[108.18374500249719,16.016391999133564],[108.18412800189716,16.016375998630046],[108.18492400196752,16.01676199862037],[108.18561800228453,16.01723099852561],[108.18587000229803,16.01750899855501],[108.18590800206466,16.01769199898479],[108.18613800213933,16.01781699910052],[108.18603700171859,16.01848599920775],[108.18639000257048,16.018600998598064],[108.18674500239611,16.01905399850397],[108.18723600223333,16.019363999179973],[108.18804000214669,16.019403999172162],[108.18842300224249,16.0193409987384],[108.18881900239005,16.018325998914474],[108.18889700258316,16.018328998947716],[108.18919600234835,16.01866599845325],[108.18949600255371,16.01840599902878],[108.19025000204118,16.018740998536952],[108.19049300248965,16.018340998593395],[108.19050700169608,16.017585998456557],[108.19080400180057,16.016964998876254],[108.1908820021072,16.016557998807397],[108.19149400167247,16.01593999868412],[108.19142400230797,16.015690998483393],[108.19175600213318,16.01526199905267],[108.19176100236831,16.014688998521585],[108.19193400249239,16.014237998836812],[108.19291500200187,16.014227999115324],[108.19298900201827,16.015153998433405],[108.19313000226867,16.015684998694553],[108.19349600167556,16.015645999079048],[108.19382800240682,16.01674199910206],[108.1945540020623,16.017303998441516],[108.1949350017324,16.01792499861087],[108.19490700235895,16.019136998999613],[108.19671500243608,16.01924399893333],[108.19658109987752,16.01977660950446],[108.19732400196305,16.020037998489208],[108.19708625082471,16.02066034811569],[108.19879100198692,16.021302998516394],[108.19870200250863,16.021619999097197],[108.19851000204882,16.021916999023542],[108.19842500191004,16.02272199859004],[108.1998120018155,16.022741998659164],[108.2003890020529,16.02312899879692],[108.201843001835,16.023792998703083],[108.20204400230455,16.023353998542266],[108.20244700207758,16.02346999902878],[108.2060610018328,16.02400099912386],[108.20705500228627,16.024739998504568],[108.20833200212242,16.025239998979863],[108.20802400220985,16.031515998772452],[108.2074460017973,16.033791998730802],[108.20816000243852,16.03441499879977],[108.20814600251656,16.03536699909328],[108.20744500235345,16.037616998445166],[108.20779400175418,16.037938998580863],[108.20808600186072,16.037871998607535],[108.20795800191377,16.03734699901534],[108.21429700224074,16.03590599898299],[108.21489400183138,16.030986999146304],[108.21520900199282,16.030601998409125],[108.2158660024371,16.030070998799488],[108.21607400256956,16.029683998739674],[108.21704700177025,16.027194998356844],[108.21798000175637,16.025657998510155],[108.21786100243801,16.024928999253497],[108.21795400227857,16.024690998905992],[108.2184000020097,16.024122998975475],[108.21879500244482,16.023911998845495],[108.21913400207912,16.023896998735378],[108.21966100231172,16.02369499890958],[108.22146400254057,16.022549998721054],[108.22071300247936,16.02163599864104],[108.21481400169799,16.016952998364005],[108.21369700194013,16.01568799859943],[108.21198200221204,16.013355998994992],[108.21039300245066,16.011460998687767],[108.20852400235489,16.009546998480463],[108.20750700227225,16.00861999889027],[108.20436800168439,16.006257998784104],[108.20198972422786,16.005],[108.16,16.005],[108.16,16.008408493585737],[108.16007200219401,16.00857499856329]]}},{"name":"Thanh Kh\u00ea","c":[16.06652,108.18871],"b":{"type":"LineString","coordinates":[[108.20818600217558,16.076148998716963],[108.20832000192561,16.076329998449058],[108.2092900025917,16.07550199922774],[108.20968200167292,16.07584599856766],[108.20997100215773,16.075695999178677],[108.20990200256065,16.075371998432793],[108.20949000245909,16.074933999190062],[108.20989200236937,16.07427999879223],[108.2122810024986,16.076200998808194],[108.2138910025539,16.068090998436244],[108.21428400240563,16.066310998510126],[108.21459000230321,16.06545599884708],[108.21451100237128,16.06535599874332],[108.21386100233875,16.06199199897141],[108.21284900184223,16.056395999015983],[108.21248400196549,16.05546999849289],[108.21214100201856,16.054873998951823],[108.21050200186957,16.052440999168557],[108.21004500220364,16.052725999099138],[108.20951900189272,16.055681998700486],[108.20929000181334,16.055942998881502],[108.20851500199139,16.05640699915902],[108.208107002318,16.056458998613223],[108.20744100245265,16.056401998603306],[108.20696700177848,16.056203999053114],[108.20518500224463,16.055981998552785],[108.20513000209483,16.056458998617256],[108.20632000179701,16.056635998875624],[108.20451400181851,16.060631999192307],[108.20392500245998,16.06131999852287],[108.20231800220758,16.064436998556964],[108.20193900172559,16.064674998647618],[108.19478200200494,16.06438599871358],[108.19363900244824,16.064323999183024],[108.19331900238124,16.06423399848901],[108.19314900260903,16.064021998807217],[108.19308900184427,16.06374199877819],[108.19318300215889,16.06188299887023],[108.19170500197065,16.060275998437437],[108.19132800168892,16.05968699893883],[108.19049300204685,16.058929998919787],[108.19094100210901,16.057655998510477],[108.19094800212783,16.057255998827504],[108.18950300251964,16.056298999112947],[108.19068300251605,16.053546998486997],[108.18883100175927,16.052801998959392],[108.188799002488,16.05300399896369],[108.18714600237512,16.056541998588994],[108.18337500202668,16.065237998934283],[108.18228300215483,16.06466799917115],[108.17881300200455,16.062030999062376],[108.17624200244971,16.06371999858848],[108.17671800178533,16.064223998884092],[108.1759030017479,16.065095999209834],[108.17575100254113,16.0654009990579],[108.17556100234906,16.06618599891906],[108.17513000205268,16.067127998657632],[108.17502300197872,16.06759999834908],[108.17467700257295,16.067952999024207],[108.17464900228755,16.068191999221455],[108.174793002026,16.068456998694295],[108.17475900202679,16.06867699872558],[108.17438800233137,16.06914099856429],[108.17546400232214,16.070738998882742],[108.17500100250469,16.07072599837559],[108.1746320017909,16.07083499844455],[108.17386200208554,16.071311999112734],[108.1749020026055,16.072860998855642],[108.16891100217619,16.076567999212493],[108.16825000184701,16.075606998674896],[108.1665430019126,16.076708999186195],[108.16903000214344,16.080456999006458],[108.16912447859865,16.080462241809325],[108.17155789677366,16.079259388606108],[108.17811654983645,16.076432314923974],[108.17832282312459,16.076231101129498],[108.17930290888656,16.07603012450227],[108.18543111190567,16.07433774291986],[108.18915573819199,16.073601242374824],[108.19231468392414,16.073205210878637],[108.19609012015522,16.073061070152217],[108.19899669957391,16.07332100086338],[108.20007337918751,16.073513916637147],[108.2016452790044,16.073944573406795],[108.20369681932908,16.074790457072268],[108.20717332005187,16.077009468906734],[108.20818600217558,16.076148998716963]]}},{"name":"An Kh\u00ea","c":[16.03967,108.18018],"b":{"type":"LineString","coordinates":[[108.19039200207035,16.049441999079125],[108.19035300223496,16.049362998865178],[108.19640000214751,16.03566899907627],[108.1913520021464,16.03385499919239],[108.19054600244438,16.033487998481966],[108.18911400181076,16.0326929987242],[108.18928900192068,16.032137998748567],[108.18905100299912,16.03205199663571],[108.19140300194054,16.02510199919032],[108.19181100212509,16.024397998667084],[108.19278100178308,16.023141998721016],[108.19297300256234,16.0231019985058],[108.1940010018061,16.021917998783056],[108.1950770017652,16.02130299834896],[108.19585700255843,16.021353999121157],[108.19744300174625,16.022704999100945],[108.19842500191004,16.02272199859004],[108.19851000204882,16.021916999023542],[108.19870200250863,16.021619999097197],[108.19879100198692,16.021302998516394],[108.19708625082471,16.02066034811569],[108.19732400196305,16.020037998489208],[108.19658109987752,16.01977660950446],[108.19671500243608,16.01924399893333],[108.19490700235895,16.019136998999613],[108.1949350017324,16.01792499861087],[108.1945540020623,16.017303998441516],[108.19382800240682,16.01674199910206],[108.19349600167556,16.015645999079048],[108.19313000226867,16.015684998694553],[108.19298900201827,16.015153998433405],[108.19291500200187,16.014227999115324],[108.19193400249239,16.014237998836812],[108.19176100236831,16.014688998521585],[108.1917910017618,16.015162999243703],[108.19142400230797,16.015690998483393],[108.19149400167247,16.01593999868412],[108.1908820021072,16.016557998807397],[108.19080400180057,16.016964998876254],[108.19055400184574,16.01745399919674],[108.19049300248965,16.018340998593395],[108.19029800194092,16.018716998684393],[108.19018400165858,16.01873199881619],[108.18949600255371,16.01840599902878],[108.18919600234835,16.01866599845325],[108.18889700258316,16.018328998947716],[108.18881900239005,16.018325998914474],[108.18842300224249,16.0193409987384],[108.18824100165989,16.01939899875381],[108.18727600250976,16.019374998542016],[108.18674500239611,16.01905399850397],[108.18639000257048,16.018600998598064],[108.18603700171859,16.01848599920775],[108.18613800213933,16.01781699910052],[108.18590800206466,16.01769199898479],[108.18587000229803,16.01750899855501],[108.18561800228453,16.01723099852561],[108.18492400196752,16.01676199862037],[108.18412800189716,16.016375998630046],[108.18374500249719,16.016391999133564],[108.18260300190249,16.01604099844002],[108.18225900225899,16.016142998800767],[108.18174600213334,16.01609999867293],[108.1816860021567,16.01632799853893],[108.1799040017098,16.016762998582458],[108.17813400197792,16.01980699851286],[108.17795400253902,16.019997998657423],[108.17756500171373,16.019858998385267],[108.17664300232286,16.019767999093993],[108.1762650021241,16.019639998490508],[108.1755220020142,16.019125998961723],[108.17506600202879,16.018454998756376],[108.1738210025635,16.01701399911496],[108.17289500184931,16.016648998959866],[108.17194600179684,16.016493998939268],[108.17138700205608,16.016229999235694],[108.17064700199268,16.015727998805847],[108.17035100212864,16.016423998337526],[108.16978200212888,16.01618799858344],[108.16911000221808,16.017517998509128],[108.1689190023219,16.01746799904557],[108.16859700217657,16.018070998745852],[108.16829800255402,16.018295998839218],[108.16789200214346,16.018347998767826],[108.16759500221154,16.01903499884257],[108.16650800178626,16.018620999235477],[108.16599800256628,16.01939999908875],[108.16600800261061,16.01966499882808],[108.16616100191862,16.01988899839745],[108.16576100185257,16.02016499873611],[108.16541000208282,16.020542999190027],[108.16536500237301,16.020923998606516],[108.16544000172641,16.02188099908074],[108.16531900176741,16.02210899889799],[108.16439300193075,16.02254599847022],[108.16430300211877,16.022649998582846],[108.16431000199906,16.022859998355738],[108.16421800210445,16.023039998581385],[108.16331300227209,16.023486999143717],[108.1628600022578,16.024025998818814],[108.16262200218208,16.024089999210705],[108.16,16.023702075503078],[108.16026200238231,16.02398199917618],[108.16152800252975,16.025967998356847],[108.16215100244715,16.026644998653143],[108.16396200199631,16.027194998891005],[108.16438300222602,16.027486999063917],[108.16464200195628,16.02804499835349],[108.1642570022336,16.030094999007332],[108.16379500193332,16.031273998630013],[108.16338600223166,16.031554999059345],[108.16331400251165,16.031763998662203],[108.16324900211212,16.032212998727502],[108.16347900184284,16.032702999098102],[108.16340500172312,16.033007998753114],[108.1630500021319,16.03370099844681],[108.16220500169655,16.034964999224844],[108.16218600245993,16.03559499910172],[108.16236600212333,16.036019998677478],[108.16261900212243,16.03633699885747],[108.16325400259828,16.037579998936213],[108.16421300193402,16.037995998342925],[108.16462200206179,16.03889099842894],[108.16545600247458,16.03953399852431],[108.16569700253808,16.03993099880112],[108.16597900179725,16.040113998511877],[108.16754100227568,16.04063699844434],[108.16804100234589,16.041036998785998],[108.1691190020751,16.042123999089906],[108.16872000195158,16.042476998959224],[108.1706210023233,16.04433399859797],[108.17102200235159,16.04477999850468],[108.17104000244437,16.04500399838807],[108.17120600194359,16.04535699840137],[108.17182500181268,16.045860999003732],[108.17107300256274,16.046587998391146],[108.17152000197856,16.047016998574414],[108.17133100258432,16.04775399875724],[108.17119700194814,16.047864999141925],[108.17121300174135,16.04882399917743],[108.17150500189423,16.048827998889593],[108.17096600197802,16.050434998769607],[108.1718670025454,16.050736998504092],[108.17161600243033,16.051561998377466],[108.17060200182266,16.05129299841414],[108.17036700231984,16.052136998398492],[108.17091300198935,16.052316998351266],[108.17039800228812,16.053988998379165],[108.17148800232688,16.054228999149917],[108.17118400235698,16.055677999192582],[108.17122000178236,16.056049998813325],[108.17210629231649,16.056095325778244],[108.17203000201677,16.056452998859783],[108.17364600217897,16.057017999187057],[108.17331000177879,16.05824299838035],[108.17703800183028,16.06067499839542],[108.18228300215483,16.06466799917115],[108.18337500202668,16.065237998934283],[108.18714600237512,16.056541998588994],[108.19039200207035,16.049441999079125]]}},{"name":"H\u00f2a Kh\u00e1nh","c":[16.05925,108.16744],"b":{"type":"LineString","coordinates":[[108.16903000214344,16.080456999006458],[108.1665430019126,16.076708999186195],[108.16825000184701,16.075606998674896],[108.16891100217619,16.076567999212493],[108.1749020026055,16.072860998855642],[108.17386200208554,16.071311999112734],[108.1746320017909,16.07083499844455],[108.17500100250469,16.07072599837559],[108.17546400232214,16.070738998882742],[108.17438800233137,16.06914099856429],[108.17475900202679,16.06867699872558],[108.174793002026,16.068456998694295],[108.17464900228755,16.068191999221455],[108.17467700257295,16.067952999024207],[108.17502300197872,16.06759999834908],[108.17513000205268,16.067127998657632],[108.17556100234906,16.06618599891906],[108.17575100254113,16.0654009990579],[108.1759030017479,16.065095999209834],[108.17671800178533,16.064223998884092],[108.17624200244971,16.06371999858848],[108.17881300200455,16.062030999062376],[108.17644900260007,16.06025899885675],[108.17331000177879,16.05824299838035],[108.17364600217897,16.057017999187057],[108.17203000201677,16.056452998859783],[108.17210629231649,16.056095325778244],[108.17122000178236,16.056049998813325],[108.17118400235698,16.055677999192582],[108.17148800232688,16.054228999149917],[108.17039800228812,16.053988998379165],[108.17091300198935,16.052316998351266],[108.17036700231984,16.052136998398492],[108.17060200182266,16.05129299841414],[108.17161600243033,16.051561998377466],[108.1718670025454,16.050736998504092],[108.17096600197802,16.050434998769607],[108.17150500189423,16.048827998889593],[108.17121300174135,16.04882399917743],[108.17119700194814,16.047864999141925],[108.17133100258432,16.04775399875724],[108.17152000197856,16.047016998574414],[108.17107300256274,16.046587998391146],[108.17182500181268,16.045860999003732],[108.17120600194359,16.04535699840137],[108.17104000244437,16.04500399838807],[108.17102200235159,16.04477999850468],[108.1706210023233,16.04433399859797],[108.16872000195158,16.042476998959224],[108.1691190020751,16.042123999089906],[108.16804100234589,16.041036998785998],[108.16754100227568,16.04063699844434],[108.16597900179725,16.040113998511877],[108.16569700253808,16.03993099880112],[108.16545600247458,16.03953399852431],[108.16462200206179,16.03889099842894],[108.16421300193402,16.037995998342925],[108.16325400259828,16.037579998936213],[108.16261900212243,16.03633699885747],[108.16228500235437,16.035868998867205],[108.16216600250068,16.035321998836416],[108.16223700231362,16.034999998641574],[108.16077200172349,16.033326999141693],[108.16045800194624,16.03318899864398],[108.16,16.033226934139496],[108.16,16.08578512218982],[108.16666598599275,16.081777058959275],[108.16912447859865,16.080462241809325],[108.16903000214344,16.080456999006458]]}},{"name":"Ng\u0169 H\u00e0nh S\u01a1n","c":[16.03133,108.246],"b":{"type":"LineString","coordinates":[[108.23237500192892,16.005796998567902],[108.23258000180098,16.006514998912934],[108.23264400249968,16.007104998737624],[108.23250500195799,16.008782998683706],[108.23263700192483,16.010108998724846],[108.23315300220669,16.012177998526948],[108.23362900233647,16.013234998478545],[108.23425100222146,16.014088999079423],[108.2356200021088,16.01568799857501],[108.23796000201351,16.018051999126968],[108.23856400252579,16.019027998633494],[108.2389700016815,16.020023998911547],[108.2390760017023,16.02061899872404],[108.2390820019993,16.021745998724672],[108.2387370018987,16.022601998902843],[108.2383720016488,16.023086998514646],[108.23240500175761,16.028637998367845],[108.23337600205811,16.02884199871376],[108.23368300231623,16.02897699905282],[108.23400100255316,16.029219999250802],[108.23451800169488,16.03019399902441],[108.23538400217564,16.032821998563403],[108.23574300224757,16.03445299856584],[108.23582100235369,16.035585999008717],[108.23575000244291,16.036757998878254],[108.23482900222444,16.040843998465007],[108.23434800166095,16.04246299886353],[108.23295000225727,16.04610599894345],[108.23190400211024,16.047870998461214],[108.23097600256946,16.048930998855383],[108.22883700180009,16.05105999921615],[108.23184500164092,16.051475998369373],[108.23219800199104,16.05144099858356],[108.23315800211144,16.051086999221077],[108.2343470025555,16.051222999081205],[108.23519200192527,16.05158799922011],[108.23578400209793,16.052105998916804],[108.2366400018183,16.053197998418945],[108.23702400237106,16.053341998841017],[108.23779000254176,16.05379899861753],[108.2480073792478,16.056752418576245],[108.24831069172097,16.05540580383804],[108.24838940597485,16.05445668256502],[108.24887361193741,16.05325965022421],[108.24896773177575,16.052224321365095],[108.24932348628958,16.05157416776283],[108.24932377824722,16.051125811865294],[108.2494233327493,16.05072951488963],[108.24990023120198,16.04976006479101],[108.25054814719871,16.0473135262104],[108.25155442812073,16.04494076350365],[108.25178309534166,16.044021236826865],[108.2525635236841,16.04228188954064],[108.25335570783707,16.03983691726447],[108.25399920452777,16.038509145096008],[108.2548636911362,16.036121945926592],[108.25528553820918,16.03534309922174],[108.25566014442501,16.034967782950087],[108.2558350294561,16.034306616567385],[108.2563824637441,16.0332026886913],[108.25661554264796,16.03239873907263],[108.25758886285313,16.03026066595786],[108.25773157150111,16.03009298294273],[108.25789263977371,16.02953070394099],[108.25829986781356,16.02870377920447],[108.25853095169914,16.02789959726769],[108.25904330975565,16.027220625166642],[108.25916134080886,16.026695097547215],[108.25950022350723,16.026137536685052],[108.26003747614227,16.02496722174104],[108.26033422618049,16.023840267807515],[108.2609170133985,16.023050028203244],[108.26115954370181,16.022064541553878],[108.26156804737772,16.02156284443452],[108.26220199805184,16.020453671160137],[108.26235346566109,16.01998314849532],[108.26289164837091,16.01895542176621],[108.26310568687195,16.018171354066983],[108.26384059439083,16.016762796267596],[108.26396688063797,16.016185708711546],[108.26492212104377,16.01431452077189],[108.26520663848305,16.01350159818051],[108.26552362587101,16.01292999955017],[108.26591425749938,16.01258665717149],[108.26622410760697,16.01159047363482],[108.26698255979395,16.010291167872772],[108.2671508120657,16.009568283816137],[108.26765836194036,16.008920855865114],[108.267980058858,16.007926334899835],[108.26862849834087,16.006976258724666],[108.26887788879657,16.006069263748618],[108.26918667960554,16.005428533717872],[108.26949973201481,16.005],[108.23194469473204,16.005],[108.23237500192892,16.005796998567902]]}},{"name":"H\u00f2a Xu\u00e2n","c":[16.01632,108.22525],"b":{"type":"LineString","coordinates":[[108.20212000190777,16.00509199851016],[108.20436800168439,16.006257998784104],[108.20716800245152,16.00832399918185],[108.20852400235489,16.009546998480463],[108.21039300245066,16.011460998687767],[108.21198200221204,16.013355998994992],[108.21369700194013,16.01568799859943],[108.21481400169799,16.016952998364005],[108.22071300247936,16.02163599864104],[108.22146400254057,16.022549998721054],[108.22186700223581,16.023186998599094],[108.22380000253386,16.025309998944522],[108.22481200249297,16.02605099918398],[108.22705800217572,16.02746599917723],[108.22852100168915,16.028019998571413],[108.23240500175761,16.028637998367845],[108.2383720016488,16.023086998514646],[108.2387370018987,16.022601998902843],[108.2390820019993,16.021745998724672],[108.2390760017023,16.02061899872404],[108.2389700016815,16.020023998911547],[108.23856400252579,16.019027998633494],[108.23796000201351,16.018051999126968],[108.2356200021088,16.01568799857501],[108.23425100222146,16.014088999079423],[108.23362900233647,16.013234998478545],[108.23315300220669,16.012177998526948],[108.23263700192483,16.010108998724846],[108.23250500195799,16.008782998683706],[108.23264400249968,16.007104998737624],[108.23258000180098,16.006514998912934],[108.23237500192892,16.005796998567902],[108.23194469473204,16.005],[108.20198972422786,16.005],[108.20212000190777,16.00509199851016]]}},{"name":"H\u1ea3i Ch\u00e2u","c":[16.07736,108.21647],"b":{"type":"LineString","coordinates":[[108.20580788889205,16.07969430712707],[108.20664804082425,16.08146547301671],[108.207300463525,16.083419411144583],[108.20751199542289,16.084563454940863],[108.20765173271691,16.086275381274874],[108.20739489914676,16.088211018019873],[108.20623396562084,16.087818383228605],[108.20620022343375,16.086754663174265],[108.2058007384077,16.085742332271632],[108.20548625576112,16.085317521538503],[108.20508827650309,16.08496374120472],[108.20463827733715,16.084711470316375],[108.20425150788788,16.084641348554086],[108.20393822639495,16.08474332300173],[108.20345833842161,16.08515970004224],[108.20328151864072,16.085504580653215],[108.20316877133457,16.086528034212396],[108.2035058676201,16.08769242125428],[108.20382055705956,16.088208421736624],[108.20419780941289,16.088653435602883],[108.20471060732284,16.088976517161043],[108.20501388825724,16.089036693662887],[108.2055257648001,16.08895453830054],[108.20577628442881,16.08879187354367],[108.20607833908232,16.088355626965303],[108.20615092927031,16.08809203200943],[108.20732862058377,16.088536054145],[108.20692511354345,16.089693793736398],[108.20631961618858,16.090900584952962],[108.20572663594207,16.091737718395226],[108.20481840235402,16.092721384742575],[108.20380167530767,16.09347753535903],[108.2026847274566,16.09402576231982],[108.20179132540824,16.094303925658057],[108.19997308476259,16.094685433820118],[108.1997240295041,16.094922647423672],[108.1997014166736,16.095134350856473],[108.19979055990115,16.0953259368635],[108.20064572268363,16.09616054660243],[108.20139937406557,16.096705989741174],[108.20331804758442,16.097610367463133],[108.20565662852113,16.09821668322899],[108.20829054899025,16.09834263543711],[108.20980572439537,16.098197493861445],[108.21125775121618,16.097870193883125],[108.21268843453832,16.097370677853046],[108.21376340090163,16.09682303233367],[108.21520800072061,16.095923023202328],[108.21611914350105,16.09516090409116],[108.21697727227051,16.094236856813716],[108.21728555160746,16.093791453656117],[108.21903987159256,16.094711141090215],[108.22633281546791,16.082278926340628],[108.22677352774336,16.07878427389929],[108.22654241157358,16.07589734482735],[108.22668245719593,16.070455983823248],[108.2271631957792,16.06153157232518],[108.2270039474962,16.057456602949227],[108.22371014185016,16.057440596416253],[108.22252836844673,16.0577376454196],[108.22225294992047,16.056553991295964],[108.22032408336237,16.056984439329277],[108.22045839808206,16.057386941595258],[108.22029609448467,16.057443329945226],[108.21887113180343,16.05710312280793],[108.21884905188001,16.057013429669222],[108.21712460650762,16.056897180496797],[108.21711987980326,16.057234828471177],[108.21580254754352,16.057197480805087],[108.21581912815539,16.05641010537761],[108.21524035517805,16.056544303574594],[108.21395196345148,16.056127852367034],[108.21267344287291,16.055896006366797],[108.21296104803118,16.05691814932736],[108.21454319375962,16.06547242829908],[108.21434857311779,16.066065613990617],[108.21380696663637,16.06861804768389],[108.21228532622219,16.076182301930825],[108.20991832787716,16.074290903681778],[108.20972641620234,16.074526740442096],[108.2097594795307,16.074759924807413],[108.20962597746951,16.07499211138959],[108.20996005871993,16.0754480535325],[108.20997066052828,16.075709211692516],[108.20970637334473,16.075851395762317],[108.20930542507456,16.07550196702744],[108.20833563096609,16.076299338111696],[108.20820225181208,16.076137492742436],[108.20788388571732,16.076379834469712],[108.20783125173175,16.076334579326844],[108.20766326069389,16.076528068057556],[108.2048936932895,16.07819776077347],[108.20580788889205,16.07969430712707]]}},{"name":"H\u00f2a C\u01b0\u1eddng","c":[16.04335,108.21363],"b":{"type":"LineString","coordinates":[[108.19065403623868,16.053515881604607],[108.18947572351338,16.056256195018577],[108.19091062263884,16.05718491588747],[108.19090761103945,16.057727349138393],[108.19050678951548,16.058933768093873],[108.19074480176253,16.059129390813272],[108.19072541217186,16.059194861759245],[108.19124309810456,16.059574994897428],[108.19186139585541,16.06052554281627],[108.19242251628981,16.061018280104946],[108.19301308848418,16.061683569875857],[108.1929375062663,16.061950601611812],[108.19304975639348,16.062626369319947],[108.19291534340007,16.06329713444537],[108.19300337377624,16.06438930660502],[108.20201601436442,16.06476160886858],[108.20211993173498,16.064713220002478],[108.20237974112065,16.06445465286059],[108.2026401245062,16.063995543837873],[108.20413155867861,16.061077727323664],[108.20461342171946,16.060609922122417],[108.20576597772306,16.0580501532661],[108.20583100215435,16.05808019988002],[108.20652185839295,16.056679825921364],[108.20513689868947,16.05645204774046],[108.2051886805497,16.05604272313335],[108.20852643967852,16.056404511978617],[108.20929228121982,16.055965369742875],[108.20955094102325,16.055662784409176],[108.21006385170251,16.05269126396026],[108.21053535610594,16.05240747003662],[108.21189296776473,16.054484600011996],[108.21267344287291,16.055896006366797],[108.21395196345148,16.056127852367034],[108.21524035517805,16.056544303574594],[108.21581912815539,16.05641010537761],[108.21580254754352,16.057197480805087],[108.21711987980326,16.057234828471177],[108.21712460650762,16.056897180496797],[108.21884905188001,16.057013429669222],[108.21887113180343,16.05710312280793],[108.22029609448467,16.057443329945226],[108.22045839808206,16.057386941595258],[108.22032408336237,16.056984439329277],[108.22225294992047,16.056553991295964],[108.22252836844673,16.0577376454196],[108.22371014185016,16.057440596416253],[108.2270039474962,16.057456602949227],[108.22699901946898,16.05656471293077],[108.22723551565817,16.055326243036212],[108.2278808288516,16.053354470237398],[108.2287830680408,16.051665082563044],[108.23204357666607,16.047281772194268],[108.23380115443818,16.04431426703704],[108.23462431556455,16.042384639156364],[108.23542000153455,16.039457792787267],[108.2359857683097,16.036296943742272],[108.23605784059976,16.034030560008294],[108.23542885883495,16.031842943008417],[108.23434416794956,16.028852384335917],[108.23404792982203,16.028422962333767],[108.23369518910147,16.02812308307161],[108.23282092771868,16.028137614370944],[108.23123740688257,16.02842856213733],[108.23015555347914,16.02838625092551],[108.22877647890802,16.02816321669134],[108.22691176884162,16.027629462447457],[108.22602559954197,16.0271933864418],[108.22541698796573,16.026803505700496],[108.2232142434436,16.024778839572075],[108.22224297932074,16.023633857987413],[108.22150349245373,16.02237891917899],[108.21970598598969,16.023658585325514],[108.21910003100002,16.023875905516046],[108.21874115775445,16.023898289189347],[108.21839815888663,16.024075991155918],[108.21787391803917,16.024753586979013],[108.21797946723059,16.02577621385688],[108.2172346903402,16.026696673087567],[108.21657490145513,16.027679212948446],[108.2164128290101,16.02879017580389],[108.21586575220164,16.030064648737604],[108.21489319693072,16.030896937428693],[108.21430545856377,16.03584701866356],[108.207976153485,16.037311137655106],[108.2081101637852,16.037924674103913],[108.20782322904492,16.037990989103513],[108.2074512176172,16.03763245456761],[108.20811386385057,16.035494318499925],[108.2081501916941,16.034706176227946],[108.20805491152781,16.034314426003245],[108.20744729801207,16.033783417627454],[108.20802753482,16.031451423225075],[108.20808144420486,16.028949924636628],[108.20831728591848,16.026853727884394],[108.20839470376127,16.025318100409514],[108.20708863101474,16.024798341325972],[108.20608667921273,16.024008521549526],[108.20204829835501,16.023420956131325],[108.20187053716252,16.023823949135124],[108.20169508947194,16.023760423697915],[108.20173590623196,16.023668878733094],[108.2004055336606,16.023135302069573],[108.19989191101726,16.022739996551184],[108.19742998809492,16.022695166363896],[108.19585659775404,16.021369482040512],[108.19507808391482,16.021316511632513],[108.19415375629434,16.02183672509849],[108.19295322278467,16.023087551373653],[108.19243832519793,16.022997606264845],[108.19161012188994,16.024062298887625],[108.19117730359761,16.02475374191047],[108.19045635853568,16.026752773906473],[108.19126430185133,16.027048536716617],[108.18909610723607,16.032888203843925],[108.19600095949994,16.036793680637206],[108.18880395183966,16.052770474820463],[108.19065403623868,16.053515881604607]]}}];
+
+/* HaiChau Hotspots — bản đồ 3D các vùng phân tích ẩm thực.
+   Dữ liệu do notebook HaiChau_Hotspots.ipynb xuất ra (bước 9 – Deployment): data/web/areas.json.
+   Chạy lại notebook để cập nhật, hoặc mở menu tài khoản → "Nạp dữ liệu" để mở một file areas.json khác. */
+const DATA_URL = "data/web/areas.json";
+const SAT_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+const OMT_URL = "https://tiles.openfreemap.org/planet";
+const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+const ATTRIB = 'Ảnh vệ tinh: Esri, Maxar, Earthstar Geographics · Bản đồ: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, OpenFreeMap · MapLibre GL';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtRange = (a, b) => a == null ? "–" : b == null ? `Trên ${a / 1e6} triệu₫` : a < 1000 ? `Đến ${b / 1000}k₫` : `${a / 1000}–${b / 1000}k₫`;   // giữ nguyên khoảng giá gốc của Google
+const fmtKm2 = (v) => `${v.toFixed(2).replace(".", ",")} km²`;
+const fmtN = (v) => Number(v).toLocaleString("vi-VN");
+const wide = () => innerWidth > 900;
+const cardW = () => !wide() ? 0 : innerWidth > 1280 ? 394 : 356;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const store = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* bỏ qua */ } } };
+
+/* Màu loại hình: 4 màu thương hiệu (cát, san hô, ngọc, xanh) + 3 màu cùng độ đậm nhạt (nâu cà phê, hồng, tím) */
+const CAT_COLOR = { ca_phe: "#9A6A4F", banh_mi: "#E8B04B", tra_sua: "#E27FA0", nha_hang: "#F28C5B", cua_hang: "#3FB8B4", quan_an: "#4A90B5", an_vat: "#8E7CC3" };
+const CAT_FALLBACK = ["#9A6A4F", "#E8B04B", "#E27FA0", "#F28C5B", "#3FB8B4", "#4A90B5", "#8E7CC3", "#6B7A88"];
+const CAT_SHORT = { quan_an: "Quán ăn", cua_hang: "Cửa hàng", an_vat: "Ăn vặt", tra_sua: "Trà sữa" };
+/* Màu kiểu khu vực (tô vùng) theo bảng thương hiệu; các vùng kề nhau luôn khác kiểu nên luôn khác màu */
+const TYPE_PALETTE = ["#4A90B5", "#3FB8B4", "#E8B04B", "#F28C5B", "#8E7CC3", "#6BAF73", "#D9667F", "#5C7A99"];
+const INK = "#1F3A4D";
+const PITCH = 48, BEARING = -16, DPR = Math.min(2, window.devicePixelRatio || 1);
+const LANDMARKS = [
+  ["Chợ Hàn", 108.22428, 16.06835, "market"], ["Chợ Cồn", 108.21452, 16.06813, "market"],
+  ["Nhà thờ Con Gà", 108.22306, 16.06668, "church"], ["Cầu Rồng", 108.22790, 16.06117, "bridge"],
+  ["Cầu Sông Hàn", 108.22555, 16.07199, "bridge"], ["Bảo tàng Chăm", 108.22308, 16.06012, "museum"],
+  ["Công viên APEC", 108.22351, 16.05875, "park"], ["Công viên 29/3", 108.20554, 16.06324, "park"],
+  ["Ga Đà Nẵng", 108.20927, 16.07158, "train"], ["Cầu Trần Thị Lý", 108.23002, 16.05022, "bridge"],
+];
+const WATER_LABELS = [["Sông Hàn", 108.2302, 16.0655], ["Vịnh Đà Nẵng", 108.2050, 16.0905]];
+
+document.documentElement.dataset.theme = store.get("hch-theme", "light");
+let basemap = store.get("hch-basemap", "map");
+let CIDX = {};
+const cColor = (c) => CAT_COLOR[c] || CAT_FALLBACK[(CIDX[c] ?? 0) % CAT_FALLBACK.length];
+const cShort = (c) => CAT_SHORT[c] || (CATS[CIDX[c]] || {}).label || c;
+const tColor = (t) => TYPE_PALETTE[t % TYPE_PALETTE.length];
+const shade = (hex, k) => {   // k > 0: pha trắng, k < 0: pha đen
+  const n = parseInt(hex.slice(1), 16), ch = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)));
+  return "#" + ch.map((v) => v.toString(16).padStart(2, "0")).join("");
+};
+
+/* ---------- Bản đồ nền: ảnh vệ tinh + nhà 3D, tên đường từ OpenStreetMap ---------- */
+const MAJOR = ["motorway", "trunk", "primary", "secondary", "tertiary"];
+const baseStyle = () => ({
+  version: 8, glyphs: GLYPHS,
+  sources: {
+    sat: { type: "raster", tiles: [SAT_TILES], tileSize: 256, maxzoom: 19 },
+    omt: { type: "vector", url: OMT_URL },
+  },
+  layers: [
+    // Bản đồ thương hiệu: nền kem, nước xanh nhạt, cây xanh dịu, đường trắng viền be — ít chi tiết để vùng và cột nổi bật
+    { id: "bg", type: "background", paint: { "background-color": "#F1EBE1" } },
+    { id: "v-resid", type: "fill", source: "omt", "source-layer": "landuse", filter: ["in", ["get", "class"], ["literal", ["residential", "suburb", "neighbourhood"]]], paint: { "fill-color": "#EDE5D8" } },
+    { id: "v-civic", type: "fill", source: "omt", "source-layer": "landuse", filter: ["in", ["get", "class"], ["literal", ["school", "hospital", "university", "college", "stadium"]]], paint: { "fill-color": "#E9E1EA" } },
+    { id: "v-green", type: "fill", source: "omt", "source-layer": "landcover", filter: ["in", ["get", "class"], ["literal", ["grass", "wood"]]], paint: { "fill-color": "#D7E8CF" } },
+    { id: "v-park", type: "fill", source: "omt", "source-layer": "park", paint: { "fill-color": "#D3E7CA" } },
+    { id: "v-sand", type: "fill", source: "omt", "source-layer": "landcover", filter: ["==", ["get", "class"], "sand"], paint: { "fill-color": "#F6EACB" } },
+    { id: "v-bldg", type: "fill", source: "omt", "source-layer": "building", minzoom: 14, paint: { "fill-color": "#E3DACB", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, 1] } },
+    { id: "v-case", type: "line", source: "omt", "source-layer": "transportation", filter: ["in", ["get", "class"], ["literal", MAJOR]], layout: { "line-join": "round", "line-cap": "round" },
+      paint: { "line-color": "#DDD2C0", "line-width": ["interpolate", ["exponential", 1.6], ["zoom"], 12, 1.6, 18, 22] } },
+    { id: "v-minor", type: "line", source: "omt", "source-layer": "transportation", minzoom: 13, filter: ["in", ["get", "class"], ["literal", ["minor", "service"]]], layout: { "line-join": "round", "line-cap": "round" },
+      paint: { "line-color": "#FFFFFF", "line-width": ["interpolate", ["exponential", 1.6], ["zoom"], 13, .6, 18, 10] } },
+    // Ảnh vệ tinh làm dịu (giảm bão hoà, sáng lên) để lớp phân tích dễ đọc
+    { id: "sat", type: "raster", source: "sat", paint: { "raster-saturation": -.45, "raster-brightness-min": .3, "raster-brightness-max": 1, "raster-contrast": -.15, "raster-fade-duration": 300 } },
+    { id: "water", type: "fill", source: "omt", "source-layer": "water", paint: { "fill-color": "#BFDCEA" } },
+    { id: "road", type: "line", source: "omt", "source-layer": "transportation", filter: ["in", ["get", "class"], ["literal", MAJOR]],
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: { "line-color": "#FFFFFF", "line-width": ["interpolate", ["exponential", 1.6], ["zoom"], 12, .8, 18, 18] } },
+  ],
+});
+
+const map = new maplibregl.Map({
+  container: "map", style: baseStyle(), center: [108.2205, 16.0655], zoom: 14.6, pitch: PITCH, bearing: BEARING, maxPitch: 70,
+  minZoom: 12, maxZoom: 18.5, maxBounds: [[108.08, 15.95], [108.36, 16.16]], attributionControl: false,
+  renderWorldCopies: false, fadeDuration: 200, antialias: true,
+});
+// Ghi công bản đồ gói gọn trong nút (i) để giao diện đỡ rối
+map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: ATTRIB }), "bottom-left");
+map.once("load", () => { const a = document.querySelector(".maplibregl-ctrl-attrib"); a?.classList.remove("maplibregl-compact-show"); a?.removeAttribute("open"); });
+const mapReady = new Promise((r) => map.on("load", r));
+const fontsReady = document.fonts ? Promise.all([document.fonts.load("600 13px Inter"), document.fonts.load("500 11.5px Inter")]).catch(() => {}) : Promise.resolve();
+const empty = { type: "FeatureCollection", features: [] };
+
+mapReady.then(() => {
+  // Nhà 3D từ OpenStreetMap (phủ chưa đều ở Đà Nẵng nhưng đủ tạo khối phố như mẫu)
+  map.addLayer({ id: "buildings", type: "fill-extrusion", source: "omt", "source-layer": "building", minzoom: 13.8,
+    paint: { "fill-extrusion-color": "#E6DDCF", "fill-extrusion-vertical-gradient": true, "fill-extrusion-height": ["coalesce", ["get", "render_height"], 8], "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+      "fill-extrusion-opacity": ["interpolate", ["linear"], ["zoom"], 13.8, 0, 14.4, .88] } });
+  for (const id of ["zones", "wardline", "lasso", "shadows", "bars", "stores", "focus", "landmarks", "water-names", "zlabels"]) map.addSource(id, { type: "geojson", data: empty });
+  map.addLayer({ id: "zones-fill", type: "fill", source: "zones" }, "buildings");
+  map.addLayer({ id: "zones-glow", type: "line", source: "zones", layout: { "line-join": "round" }, paint: { "line-width": 14, "line-blur": 10, "line-opacity": 0 } });
+  map.addLayer({ id: "zones-case", type: "line", source: "zones", layout: { "line-join": "round" }, paint: { "line-color": "#FFFFFF", "line-opacity": .9 } });
+  map.addLayer({ id: "zones-line", type: "line", source: "zones", layout: { "line-join": "round" } });
+  map.addLayer({ id: "wardline", type: "line", source: "wardline", paint: { "line-color": "#FFFFFF", "line-width": 2.5, "line-dasharray": [2, 2], "line-opacity": .95 } });
+  map.addLayer({ id: "lasso-fill", type: "fill", source: "lasso", paint: { "fill-color": "#2E6E92", "fill-opacity": .16 } });
+  map.addLayer({ id: "lasso-line", type: "line", source: "lasso", paint: { "line-color": "#2E6E92", "line-width": 6, "line-opacity": .9 } });
+  map.addLayer({ id: "lasso-dash", type: "line", source: "lasso", paint: { "line-color": "#FFFFFF", "line-width": 2.5, "line-dasharray": [2, 1.5] } });
+  map.addLayer({ id: "shadows", type: "fill", source: "shadows", paint: { "fill-color": "#1F3A4D", "fill-opacity": .22 } });
+  map.addLayer({ id: "stores", type: "circle", source: "stores", minzoom: 15, paint: {
+    "circle-radius": ["interpolate", ["linear"], ["zoom"], 14.6, 2.2, 16, 3.6, 18, 7], "circle-stroke-color": "#FFFFFF",
+    "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 14.6, .6, 17, 1.4], "circle-pitch-alignment": "map",
+    "circle-opacity": ["interpolate", ["linear"], ["zoom"], 15, 0, 15.6, 1], "circle-stroke-opacity": ["interpolate", ["linear"], ["zoom"], 15, 0, 15.6, 1] } });
+  map.addLayer({ id: "bars", type: "fill-extrusion", source: "bars", paint: { "fill-extrusion-color": ["get", "color"], "fill-extrusion-height": 0, "fill-extrusion-base": 0, "fill-extrusion-opacity": 1, "fill-extrusion-vertical-gradient": true } });
+  map.addLayer({ id: "focus", type: "circle", source: "focus", paint: { "circle-radius": 15, "circle-color": "rgba(0,0,0,0)", "circle-stroke-width": 3, "circle-stroke-color": "#FFFFFF", "circle-pitch-alignment": "map" } });
+  // Tên đường kiểu mẫu: chữ navy đậm, viền trắng, chạy dọc theo đường
+  map.addLayer({ id: "road-names", type: "symbol", source: "omt", "source-layer": "transportation_name", minzoom: 13.5,
+    filter: ["any", ["in", ["get", "class"], ["literal", MAJOR]], ["all", [">=", ["zoom"], 15.8], ["==", ["get", "class"], "minor"]]],
+    layout: { "symbol-placement": "line", "text-field": ["coalesce", ["get", "name:vi"], ["get", "name"]], "text-font": ["Noto Sans Regular"],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 13.5, 11, 17, 14], "text-letter-spacing": .02, "symbol-spacing": 320, "text-max-angle": 30, "text-padding": 6 },
+    paint: { "text-color": "#3E5566", "text-halo-color": "rgba(255,255,255,.95)", "text-halo-width": 1.6 } });
+  map.addLayer({ id: "water-names", type: "symbol", source: "water-names", layout: { "icon-image": ["get", "img"], "icon-allow-overlap": false, "icon-rotation-alignment": "map", "icon-pitch-alignment": "map", "icon-rotate": 72 } });
+  map.addLayer({ id: "landmarks", type: "symbol", source: "landmarks", layout: { "icon-image": ["get", "img"], "icon-anchor": "bottom", "icon-allow-overlap": false, "icon-padding": 4 } });
+  map.addLayer({ id: "zlabels", type: "symbol", source: "zlabels", layout: { "icon-image": ["get", "img"], "icon-anchor": "bottom", "icon-allow-overlap": false, "icon-padding": 2, "symbol-sort-key": ["get", "rank"] },
+    // nhãn nổi lên trên đỉnh cột (~260 m), quy ra pixel theo mức zoom
+    paint: { "icon-translate": ["interpolate", ["exponential", 2], ["zoom"], 13, ["literal", [0, -12]], 18, ["literal", [0, -380]]] } });
+  map.setLight({ anchor: "viewport", color: "#ffffff", intensity: .32, position: [1.3, 210, 40] });
+  applyBasemap();
+});
+function applyBasemap() {
+  if (!map.getLayer("sat")) return;
+  const sat = basemap === "sat";
+  map.setLayoutProperty("sat", "visibility", sat ? "visible" : "none");
+  map.setPaintProperty("water", "fill-color", sat ? "#4A90B5" : "#BFDCEA");
+  map.setPaintProperty("water", "fill-opacity", sat ? .55 : 1);
+  map.setPaintProperty("road", "line-opacity", sat ? .5 : 1);
+  map.setPaintProperty("buildings", "fill-extrusion-color", sat ? "#F3EEE6" : "#E6DDCF");
+  $("mi-base-state").textContent = sat ? "Vệ tinh" : "Bản đồ";
+}
+
+/* ---------- Ảnh nhãn vẽ bằng canvas (GPU, tự né chồng) ---------- */
+function canvasImage(w, h, draw) {
+  const c = document.createElement("canvas"); c.width = Math.ceil(w * DPR); c.height = Math.ceil(h * DPR);
+  const ctx = c.getContext("2d"); ctx.scale(DPR, DPR); draw(ctx);
+  return ctx.getImageData(0, 0, c.width, c.height);
+}
+function putImage(id, img) { if (map.hasImage(id)) map.removeImage(id); map.addImage(id, img, { pixelRatio: DPR }); }
+const measure = (font, text) => { const m = document.createElement("canvas").getContext("2d"); m.font = font; return m.measureText(text).width; };
+function zoneLabelImage(z, selected) {
+  const f1 = "600 13px Inter, system-ui, sans-serif", f2 = "500 11.5px Inter, system-ui, sans-serif", l2 = `(${fmtKm2(z.km2)})`;
+  const w = Math.max(measure(f1, z.name), measure(f2, l2)) + 28, h = 44, pad = 6, tip = 7;
+  return canvasImage(w + pad * 2, h + tip + pad * 2, (ctx) => {
+    ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+    ctx.beginPath(); ctx.roundRect(pad, pad, w, h, 8);
+    ctx.moveTo(pad + w / 2 - tip, pad + h); ctx.lineTo(pad + w / 2, pad + h + tip); ctx.lineTo(pad + w / 2 + tip, pad + h);
+    ctx.fillStyle = selected ? "#2E6E92" : "rgba(31,58,77,.94)"; ctx.fill();
+    ctx.shadowColor = "transparent";
+    if (selected) { ctx.lineWidth = 2; ctx.strokeStyle = "#F7CF8F"; ctx.beginPath(); ctx.roundRect(pad + 1, pad + 1, w - 2, h - 2, 7); ctx.stroke(); }
+    ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = f1; ctx.fillText(z.name, pad + w / 2, pad + 16); ctx.font = f2; ctx.globalAlpha = .9; ctx.fillText(l2, pad + w / 2, pad + 31);
+  });
+}
+const GLYPH = {
+  market: "M3 9l1.5-5h15L21 9M4 9v11h16V9M9 20v-6h6v6M3 9h18",
+  church: "M12 2v5M10 4h4M6 21V11l6-4 6 4v10M10 21v-4a2 2 0 0 1 4 0v4M4 21h16",
+  bridge: "M2 16h20M4 16v4M20 16v4M2 11c3 0 6-4 10-4s7 4 10 4M7 9v7M12 7v9M17 9v7",
+  park: "M12 22v-6M12 16c-4 0-7-2.5-7-6 0-3 2.5-5 4-5.5C9.5 2.5 11 2 12 2s2.5.5 3 2.5c1.5.5 4 2.5 4 5.5 0 3.5-3 6-7 6Z",
+  museum: "M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M4 18h16",
+  train: "M7 3h10a2 2 0 0 1 2 2v9a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V5a2 2 0 0 1 2-2ZM5 10h14M8 21l2-4M16 21l-2-4",
+};
+function landmarkImage(name, icon) {
+  const f = "600 12px Inter, system-ui, sans-serif", tw = measure(f, name), w = Math.max(tw + 10, 34), h = 50;
+  return canvasImage(w, h, (ctx) => {
+    const p = new Path2D(GLYPH[icon]);
+    ctx.save(); ctx.translate(w / 2 - 13, 2); ctx.scale(26 / 24, 26 / 24);
+    ctx.lineJoin = ctx.lineCap = "round";
+    ctx.lineWidth = 5.5; ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.stroke(p);
+    ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke(p); ctx.restore();
+    ctx.font = f; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+    ctx.lineWidth = 3.5; ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.strokeText(name, w / 2, 39);
+    ctx.fillStyle = INK; ctx.fillText(name, w / 2, 39);
+  });
+}
+function waterImage(name) {
+  const f = "italic 500 15px Inter, system-ui, sans-serif", w = measure(f, name) + 10, h = 22;
+  return canvasImage(w, h, (ctx) => { ctx.font = f; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = basemap === "sat" ? "rgba(240,248,252,.95)" : "#2A6688"; ctx.fillText(name, w / 2, h / 2); });
+}
+async function drawLabels() {
+  await fontsReady;
+  LANDMARKS.forEach(([n, , , ic], i) => putImage(`lm-${i}`, landmarkImage(n, ic)));
+  map.getSource("landmarks").setData({ type: "FeatureCollection", features: LANDMARKS.map(([, lng, lat], i) => ({ type: "Feature", properties: { img: `lm-${i}` }, geometry: { type: "Point", coordinates: [lng, lat] } })) });
+  WATER_LABELS.forEach(([n], i) => putImage(`wl-${i}`, waterImage(n)));
+  map.getSource("water-names").setData({ type: "FeatureCollection", features: WATER_LABELS.map(([, lng, lat], i) => ({ type: "Feature", properties: { img: `wl-${i}` }, geometry: { type: "Point", coordinates: [lng, lat] } })) });
+  if (!D) return;
+  ZONES.forEach((z) => { putImage(`zl-${z.id}`, zoneLabelImage(z, false)); putImage(`zl-${z.id}-s`, zoneLabelImage(z, true)); });
+  labelsReady = true; updateLabels();
+}
+let labelsReady = false;
+
+/* ---------- Trạng thái ---------- */
+let D = null, CATS = [], TYPES = [], CELLS = [], ZONES = [], STORES = [], cellIdx = {};
+let typeFilter = "all", sizeFilter = "all", catsMap = [], catsChart = [];
+let sel = { kind: "overview" }, hoverZ = null, trendRange = 7, storesInRegion = [], focusPopup = null;
+
+function load(data) {
+  if (!data || !Array.isArray(data.zones) || !Array.isArray(data.cells) || !Array.isArray(data.stores) || !Array.isArray(data.cats))
+    throw new Error("File không đúng định dạng areas.json (cần chạy lại notebook bản mới để có danh sách loại hình)");
+  clearSelection();
+  D = data; CATS = data.cats; TYPES = data.types; CELLS = data.cells; ZONES = data.zones; STORES = data.stores;
+  CIDX = Object.fromEntries(CATS.map((c, i) => [c.id, i]));
+  cellIdx = Object.fromEntries(CELLS.map((c, i) => [c.id, i]));
+  const grid = gridOf(CELLS);
+  ZONES.forEach((z) => {
+    z.cellObjs = z.cells.map((id) => CELLS[cellIdx[id]]); z.stores = [];
+    z.total = Object.values(z.cats).reduce((a, b) => a + b, 0);
+    z.geom = z.geom || zoneGeometry(z.cells, grid);   // file mới đã có hình cắt theo bờ sông
+  });
+  STORES.forEach((s, i) => { s.i = i; s.z = s.c != null && cellIdx[s.c] != null ? CELLS[cellIdx[s.c]].z : -1; if (s.z >= 0) ZONES[s.z].stores.push(s); });
+  typeFilter = "all"; sizeFilter = "all"; catsMap = CATS.map((c) => c.id); catsChart = [...catsMap]; labelsReady = false;
+
+  const m = data.meta;
+  renderNotes();
+
+  map.getSource("zones").setData({ type: "FeatureCollection", features: ZONES.map((z) => ({ type: "Feature", id: z.id, properties: { t: z.t, z: z.id }, geometry: z.geom })) });
+  map.getSource("stores").setData({ type: "FeatureCollection", features: STORES.map((s) => ({ type: "Feature", id: s.i, properties: { i: s.i, k: s.k, z: s.z }, geometry: { type: "Point", coordinates: [s.ln, s.la] } })) });
+  renderFilters(); drawLabels(); applyFilters();
+  selectZone(0, false);   // như mẫu: mở trang là đang chọn sẵn một vùng (vùng lớn nhất)
+  home(0);
+}
+
+/* ---------- Hình vùng: viền ngoài của các ô cùng vùng, thu vào rất ít (5 m) và bo góc ---------- */
+function gridOf(cells) {
+  const c = cells[0], [cx, cy] = c.id.split("_").map(Number), dLng = c.b[1][1] - c.b[0][1], dLat = c.b[1][0] - c.b[0][0];
+  return { lng0: c.b[0][1] - cx * dLng, lat0: c.b[0][0] - cy * dLat, dLng, dLat };
+}
+// Các vòng biên theo toạ độ lưới, vùng luôn nằm bên trái chiều đi (vòng ngoài ngược kim đồng hồ, lỗ thuận chiều)
+function boundaryRings(ids) {
+  const S = new Set(ids), out = new Map();
+  const add = (a, b, c, d) => { const k = a + "," + b; if (!out.has(k)) out.set(k, []); out.get(k).push([c, d]); };
+  for (const id of ids) {
+    const [x, y] = id.split("_").map(Number);
+    if (!S.has(`${x}_${y - 1}`)) add(x, y, x + 1, y);
+    if (!S.has(`${x + 1}_${y}`)) add(x + 1, y, x + 1, y + 1);
+    if (!S.has(`${x}_${y + 1}`)) add(x + 1, y + 1, x, y + 1);
+    if (!S.has(`${x - 1}_${y}`)) add(x, y + 1, x, y);
+  }
+  const rings = [];
+  for (;;) {
+    const start = [...out].find(([, v]) => v.length);
+    if (!start) break;
+    const [sx, sy] = start[0].split(",").map(Number), ring = [[sx, sy]];
+    let px = sx, py = sy, dir = null;
+    for (let guard = 0; guard < 1e5; guard++) {
+      const opts = out.get(px + "," + py);
+      let i = 0;
+      if (opts.length > 1 && dir) {   // điểm chạm chéo: rẽ trái để vòng không tự cắt
+        let best = -Infinity;
+        opts.forEach((o, j) => { const cr = dir[0] * (o[1] - py) - dir[1] * (o[0] - px); if (cr > best) { best = cr; i = j; } });
+      }
+      const [nx, ny] = opts.splice(i, 1)[0];
+      dir = [nx - px, ny - py]; px = nx; py = ny;
+      if (px === sx && py === sy) break;
+      ring.push([px, py]);
+    }
+    rings.push(ring);
+  }
+  return rings;
+}
+function simplifyRing(r) {   // bỏ các đỉnh thẳng hàng
+  return r.filter((p, i) => { const a = r[(i - 1 + r.length) % r.length], b = r[(i + 1) % r.length]; return (p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0]) !== 0; });
+}
+function insetRing(r, d) {   // lưới vuông góc: mỗi đỉnh dịch theo pháp tuyến trái của hai cạnh kề
+  const n = r.length, unit = (a, b) => { const dx = Math.sign(b[0] - a[0]), dy = Math.sign(b[1] - a[1]); return [-dy, dx]; };
+  return r.map((p, i) => { const a = r[(i - 1 + n) % n], b = r[(i + 1) % n], n1 = unit(a, p), n2 = unit(p, b); return [p[0] + d * (n1[0] + n2[0]), p[1] + d * (n1[1] + n2[1])]; });
+}
+function roundCorners(r, rad, seg = 6) {   // bo mỗi góc một cung bán kính cố định (đường cong bậc hai)
+  const out = [], n = r.length;
+  r.forEach((p, i) => {
+    const a = r[(i - 1 + n) % n], b = r[(i + 1) % n], la = Math.hypot(a[0] - p[0], a[1] - p[1]), lb = Math.hypot(b[0] - p[0], b[1] - p[1]);
+    const k = Math.min(rad, la / 2, lb / 2), p1 = [p[0] + (a[0] - p[0]) / la * k, p[1] + (a[1] - p[1]) / la * k], p2 = [p[0] + (b[0] - p[0]) / lb * k, p[1] + (b[1] - p[1]) / lb * k];
+    for (let j = 0; j <= seg; j++) { const t = j / seg, u = 1 - t; out.push([u * u * p1[0] + 2 * u * t * p[0] + t * t * p2[0], u * u * p1[1] + 2 * u * t * p[1] + t * t * p2[1]]); }
+  });
+  return out;
+}
+const signedArea = (r) => r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+function inRing(x, y, r) {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xa, ya] = r[i], [xb, yb] = r[j]; if ((ya > y) !== (yb > y) && x < (xb - xa) * (y - ya) / (yb - ya) + xa) inside = !inside; }
+  return inside;
+}
+function zoneGeometry(ids, g) {
+  const rings = boundaryRings(ids).map((r) => roundCorners(insetRing(simplifyRing(r), .02), .26));
+  const outers = rings.filter((r) => signedArea(r) > 0).map((r) => [r]);
+  rings.filter((r) => signedArea(r) < 0).forEach((h) => { const o = outers.find((o) => inRing(h[0][0], h[0][1], o[0])); if (o) o.push(h); });
+  const ll = (r) => { const c = r.map(([x, y]) => [+(g.lng0 + x * g.dLng).toFixed(6), +(g.lat0 + y * g.dLat).toFixed(6)]); c.push(c[0]); return c; };
+  return { type: "MultiPolygon", coordinates: outers.map((poly) => poly.map(ll)) };
+}
+
+const mPerLng = (lat) => 111320 * Math.cos(lat * Math.PI / 180), M_PER_LAT = 110574;
+const zoneVisible = (z) => (typeFilter === "all" || z.t === +typeFilter) &&
+  (sizeFilter === "all" || (sizeFilter === "s" ? z.km2 < .25 : sizeFilter === "m" ? z.km2 >= .25 && z.km2 <= .75 : z.km2 > .75));
+const visibleZoneIds = () => ZONES.filter(zoneVisible).map((z) => z.id);
+// Mọi vùng đang hiển thị đều có cột 3D; nhãn chỉ hiện cho vùng từ 3 ô để bản đồ không rối
+const hasBars = (z) => zoneVisible(z);
+const hasLabel = (z) => z.cells.length >= 3 && zoneVisible(z);
+// Cột 3D: mỗi vùng một dãy cột theo tỷ lệ loại hình trong vùng, bóng đổ elip dưới chân.
+// Chân cột thu nhỏ theo kích thước vùng (vùng 1 ô chỉ rộng 250 m) để dãy cột không tràn sang vùng bên cạnh;
+// chiều cao giữ nguyên công thức để so sánh tỷ lệ giữa các vùng.
+function buildBars() {
+  const bars = [], shadows = [];
+  for (const z of ZONES) {
+    if (!hasBars(z) || !catsMap.length) continue;
+    const s = Math.min(1, Math.max(.6, Math.sqrt(z.cells.length / 3)));
+    const n = catsMap.length, w = 36 * s, gap = 8 * s, total = n * w + (n - 1) * gap, y0 = -70 * s;
+    const [lat, lng] = z.anchor, kx = mPerLng(lat), p = (dx, dy) => [lng + dx / kx, lat + dy / M_PER_LAT];
+    catsMap.forEach((c, i) => {
+      const share = z.total ? (z.cats[c] || 0) / z.total : 0, x0 = -total / 2 + i * (w + gap);
+      bars.push({ type: "Feature", properties: { z: z.id, color: cColor(c), h: 12 + share * 800 },
+        geometry: { type: "Polygon", coordinates: [[p(x0, y0), p(x0 + w, y0), p(x0 + w, y0 + w), p(x0, y0 + w), p(x0, y0)]] } });
+    });
+    const rx = total / 2 + 34 * s, ry = 64 * s, ell = [];
+    for (let k = 0; k <= 48; k++) { const a = k / 48 * 2 * Math.PI; ell.push(p(rx * Math.cos(a), y0 + w / 2 + ry * Math.sin(a))); }
+    shadows.push({ type: "Feature", properties: { z: z.id }, geometry: { type: "Polygon", coordinates: [ell] } });
+  }
+  return { bars, shadows };
+}
+// Cột mọc lên mượt: chỉ đổi hệ số chiều cao trên GPU, không dựng lại dữ liệu mỗi khung hình
+let growReq = 0;
+function growBars() {
+  cancelAnimationFrame(growReq);
+  const t0 = performance.now(), dur = reduced ? 0 : 750;
+  const step = (now) => {
+    const t = dur ? Math.min(1, (now - t0) / dur) : 1, e = 1 - Math.pow(1 - t, 3);
+    map.setPaintProperty("bars", "fill-extrusion-height", ["*", ["get", "h"], e]);
+    if (t < 1) growReq = requestAnimationFrame(step);
+  };
+  growReq = requestAnimationFrame(step);
+}
+function refreshBars(animate = true) {
+  if (!D || !map.getSource("bars")) return;
+  const { bars, shadows } = buildBars();
+  map.getSource("bars").setData({ type: "FeatureCollection", features: bars });
+  map.getSource("shadows").setData({ type: "FeatureCollection", features: shadows });
+  if (animate) growBars(); else map.setPaintProperty("bars", "fill-extrusion-height", ["get", "h"]);
+}
+
+/* ---------- Tô màu theo lựa chọn ---------- */
+const typeMatch = () => { const e = ["match", ["get", "t"]]; TYPES.forEach((t) => e.push(t.id, tColor(t.id))); e.push("#888"); return e; };
+const catMatch = () => { const e = ["match", ["get", "k"]]; CATS.forEach((c) => e.push(c.id, cColor(c.id))); e.push("#9AA8B4"); return e; };
+const st = (k) => ["boolean", ["feature-state", k], false];
+function paintMap() {
+  if (!D || !map.getLayer("zones-fill")) return;
+  const selZ = sel.kind === "zone" ? sel.z : -99;
+  map.setPaintProperty("zones-fill", "fill-color", typeMatch());
+  const sat = basemap === "sat", dim = sel.kind === "zone";
+  map.setPaintProperty("zones-fill", "fill-opacity", ["case", st("hover"), sat ? .58 : .52, st("sel"), sat ? .4 : .34, dim ? (sat ? .24 : .2) : (sat ? .3 : .26)]);
+  map.setPaintProperty("zones-case", "line-width", ["case", st("hover"), 8.5, st("sel"), 7.5, 4.6]);
+  map.setPaintProperty("zones-line", "line-color", typeMatch());
+  map.setPaintProperty("zones-line", "line-width", ["case", st("hover"), 4.5, st("sel"), 3.6, 2]);
+  map.setPaintProperty("zones-line", "line-opacity", .95);
+  map.setPaintProperty("zones-glow", "line-color", typeMatch());
+  map.setPaintProperty("zones-glow", "line-width", ["case", st("hover"), 30, 14]);
+  map.setPaintProperty("zones-glow", "line-blur", ["case", st("hover"), 16, 10]);
+  map.setPaintProperty("zones-glow", "line-opacity", ["case", st("hover"), 1, st("sel"), .6, 0]);
+  map.setPaintProperty("stores", "circle-color", catMatch());
+  map.setPaintProperty("stores", "circle-stroke-color", ["case", st("in"), INK, "#FFFFFF"]);
+  map.setPaintProperty("stores", "circle-radius", ["interpolate", ["linear"], ["zoom"], 14.6, ["case", ["==", ["get", "z"], selZ], 2.8, 2], 16, ["case", ["==", ["get", "z"], selZ], 4.4, 3.2], 18, 7]);
+}
+function setZoneState(z, key, val) { if (z != null && ZONES[z]) map.setFeatureState({ source: "zones", id: z }, { [key]: val }); }
+function updateLabels() {
+  if (!D || !labelsReady || !map.getSource("zlabels")) return;
+  const show = $("t-labels").checked;
+  map.getSource("zlabels").setData({ type: "FeatureCollection", features: ZONES.filter((z) => (sel.kind === "zone" && sel.z === z.id) || (show && hasLabel(z))).map((z) => {
+    const isSel = sel.kind === "zone" && sel.z === z.id;
+    return { type: "Feature", properties: { z: z.id, img: `zl-${z.id}${isSel ? "-s" : ""}`, rank: isSel ? -1 : 100 - z.cells.length },
+      geometry: { type: "Point", coordinates: [z.anchor[1], z.anchor[0] + 40 / M_PER_LAT] } };
+  }) });
+}
+
+/* ---------- Bộ lọc ---------- */
+const PLACES = () => WARDS.filter((w) => !w.name.startsWith("Xã")).sort((a, b) => a.name.localeCompare(b.name, "vi"));
+function renderFilters() {
+  $("f-place").innerHTML = `<option value="">Hải Châu &amp; lân cận, TP. Đà Nẵng</option>` + PLACES().map((w) => `<option value="${esc(w.name)}">Phường ${esc(w.name)}, TP. Đà Nẵng</option>`).join("");
+  $("f-type").innerHTML = `<option value="all">Tất cả kiểu khu vực</option>` + TYPES.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("");
+  $("f-type").value = typeFilter; $("f-size").value = sizeFilter;
+  renderCatChecks();
+}
+function renderCatChecks() {
+  $("f-cats").innerHTML = CATS.map((c) => `<div class="cat">
+    <input type="checkbox" data-c="${c.id}" data-k="map" ${catsMap.includes(c.id) ? "checked" : ""} aria-label="${esc(c.label)} trên bản đồ" title="Hiện trên bản đồ">
+    <span class="dot" style="background:${cColor(c.id)}"></span><span title="${esc(c.detail)}">${esc(c.label)}</span>
+    <input type="checkbox" data-c="${c.id}" data-k="chart" ${catsChart.includes(c.id) ? "checked" : ""} aria-label="${esc(c.label)} trong biểu đồ" title="Đưa vào biểu đồ"></div>`).join("");
+  $("legend").innerHTML = CATS.filter((c) => catsMap.includes(c.id)).map((c) => `<span><i style="background:${cColor(c.id)}"></i>${esc(cShort(c.id))}</span>`).join("") || `<span>Chưa chọn loại hình</span>`;
+  // Ô chọn "Loại hình kinh doanh" phản ánh các ô đánh dấu
+  const all = catsMap.length === CATS.length && catsChart.length === CATS.length;
+  const one = catsMap.length === 1 && catsChart.length === 1 && catsMap[0] === catsChart[0] ? catsMap[0] : null;
+  $("f-cat").innerHTML = `<option value="all">Tất cả</option>` + CATS.map((c) => `<option value="${c.id}">${esc(c.label)}</option>`).join("") +
+    (all || one ? "" : `<option value="custom" disabled>Tuỳ chọn (${catsMap.length} loại)</option>`);
+  $("f-cat").value = all ? "all" : one || "custom";
+}
+function applyFilters(animate = true) {
+  if (!D) return;
+  const ids = visibleZoneIds(), vis = (on) => on ? "visible" : "none";
+  for (const l of ["zones-fill", "zones-case", "zones-line", "zones-glow"]) { map.setFilter(l, ["in", ["get", "z"], ["literal", ids]]); map.setLayoutProperty(l, "visibility", vis($("t-zones").checked)); }
+  map.setFilter("stores", ["in", ["get", "k"], ["literal", catsMap]]);
+  map.setLayoutProperty("bars", "visibility", vis($("t-bars").checked));
+  map.setLayoutProperty("shadows", "visibility", vis($("t-bars").checked));
+  updateLabels(); paintMap(); refreshBars(animate); rerender();
+}
+const orderedIds = (list, id, on) => CATS.map((x) => x.id).filter((c) => c === id ? on : list.includes(c));
+$("f-cats").addEventListener("change", (e) => {
+  const { c, k } = e.target.dataset;
+  if (k === "map") catsMap = orderedIds(catsMap, c, e.target.checked); else catsChart = orderedIds(catsChart, c, e.target.checked);
+  renderCatChecks(); applyFilters(k === "map");
+});
+$("f-cat").addEventListener("change", (e) => {
+  const v = e.target.value;
+  catsMap = v === "all" ? CATS.map((c) => c.id) : [v]; catsChart = [...catsMap];
+  renderCatChecks(); applyFilters();
+});
+$("f-type").addEventListener("change", (e) => { typeFilter = e.target.value; applyFilters(); });
+$("f-size").addEventListener("change", (e) => { sizeFilter = e.target.value; applyFilters(); });
+$("f-place").addEventListener("change", (e) => {
+  const w = WARDS.find((x) => x.name === e.target.value);
+  map.getSource("wardline").setData(w ? { type: "Feature", properties: {}, geometry: w.b } : empty);
+  if (!w) return home();
+  const b = w.b.coordinates.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds());
+  fly(b, 15.6);
+});
+["t-zones", "t-bars", "t-labels"].forEach((id) => $(id).addEventListener("change", () => applyFilters(id === "t-bars")));
+$("btn-reset-filters").addEventListener("click", () => {
+  typeFilter = "all"; sizeFilter = "all"; catsMap = CATS.map((c) => c.id); catsChart = [...catsMap];
+  ["t-zones", "t-bars", "t-labels"].forEach((id) => { $(id).checked = true; });
+  $("f-place").value = ""; map.getSource("wardline").setData(empty);
+  renderFilters(); applyFilters(); home();
+});
+
+/* ---------- Camera ---------- */
+function fly(bounds, maxZoom = 16, duration = 1100) {
+  const cam = map.cameraForBounds(bounds, { padding: { top: 90, bottom: 110, left: 60, right: 60 + cardW() }, bearing: map.getBearing(), maxZoom });
+  // cameraForBounds tính cho bản đồ phẳng; khi nghiêng, phần xa bị thu nhỏ nên phóng thêm một chút cho vừa khung
+  if (cam) map.flyTo({ ...cam, zoom: Math.min(maxZoom, cam.zoom + .45), pitch: PITCH, bearing: map.getBearing(), duration: reduced ? 0 : duration, curve: 1.3, essential: true });
+}
+const boundsOf = (cells) => cells.reduce((b, c) => b.extend([c.b[0][1], c.b[0][0]]).extend([c.b[1][1], c.b[1][0]]), new maplibregl.LngLatBounds());
+// Khung nhìn ban đầu: lấy tâm các cơ sở trong vùng phân tích để toàn bộ các vùng cùng hiện trên bản đồ
+function home(duration = 1100) {
+  const S = ZONES.flatMap((z) => z.stores);
+  if (!S.length) return;
+  const lat = avg(S.map((s) => s.la)), lng = avg(S.map((s) => s.ln)), z = innerWidth > 1400 ? 14.85 : 14.55;
+  const opts = { center: [lng, lat], zoom: wide() ? z : 13.9, pitch: PITCH, bearing: BEARING, padding: { right: cardW(), left: 0, top: 0, bottom: 0 } };
+  duration ? map.flyTo({ ...opts, duration: reduced ? 0 : duration, essential: true }) : map.jumpTo(opts);
+}
+$("btn-zin").onclick = () => map.zoomIn({ duration: 350 }); $("btn-zout").onclick = () => map.zoomOut({ duration: 350 });
+$("btn-fit").onclick = () => home();
+$("btn-north").onclick = () => map.easeTo({ bearing: Math.abs(map.getBearing()) < 1 ? BEARING : 0, pitch: PITCH, duration: 700 });
+
+// Thước tỷ lệ chia 4 vạch như mẫu (0 – 50 – 100 – 150 – 200 m), cập nhật tối đa một lần mỗi khung hình
+let scaleReq = 0;
+function drawScale() {
+  scaleReq = 0;
+  const c = map.getCenter(), mpp = 40075016.686 * Math.cos(c.lat * Math.PI / 180) / (512 * 2 ** map.getZoom());
+  const nice = [100, 200, 400, 800, 2000, 4000].find((v) => v / mpp >= 110) || 4000, px = Math.round(nice / mpp);
+  const unit = nice >= 1000 ? "km" : "m", val = (v) => unit === "km" ? String(v / 1000).replace(".", ",") : v;
+  $("scalebar").innerHTML = `<div class="lbls" style="width:${px}px">${[0, 1, 2, 3, 4].map((k) => `<span style="left:${k * 25}%">${val(nice * k / 4)}${k === 4 ? " " + unit : ""}</span>`).join("")}</div>
+    <div class="bar" style="width:${px}px">${[1, 2, 3].map((k) => `<i style="left:${k * 25}%"></i>`).join("")}</div>`;
+}
+map.on("move", () => {
+  if (!scaleReq) scaleReq = requestAnimationFrame(drawScale);
+  $("compass").style.transform = `rotate(${-map.getBearing()}deg)`;
+});
+
+/* ---------- Chọn vùng / quán ---------- */
+function clearSelection() {
+  if (sel.kind === "zone") setZoneState(sel.z, "sel", false);
+  if (sel.kind === "region") { storesInRegion.forEach((s) => map.setFeatureState({ source: "stores", id: s.i }, { in: false })); map.getSource("lasso").setData(empty); storesInRegion = []; }
+  if (map.getSource("focus")) map.getSource("focus").setData(empty);
+  if (focusPopup) { focusPopup.remove(); focusPopup = null; }
+  sel = { kind: "overview" };
+}
+function selectZone(z, doFly = true) {
+  clearSelection(); sel = { kind: "zone", z };
+  setZoneState(z, "sel", true); paintMap(); updateLabels(); renderZone(ZONES[z]);
+  if (doFly) fly(boundsOf(ZONES[z].cellObjs), 16);
+  if (doFly && !wide()) $("map").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function overview(doFly = true) {
+  clearSelection(); paintMap(); updateLabels(); renderOverview();
+  if (doFly) home();
+}
+function storePopup(s) {
+  const c = s.cm && s.cm[0];
+  return `<div class="pn">${esc(s.n)}</div><div class="pm"><span style="color:${cColor(s.k)}">●</span> ${esc(s.sub)}${s.z >= 0 ? " · " + esc(ZONES[s.z].name) : ""}</div>
+    <div>${fmtRange(s.pmin, s.pmax)}${s.r != null ? ` · <span class="star">★</span> ${s.r.toFixed(1)} <span class="pm">(${s.rc})</span>` : ""}</div>
+    ${c ? `<div class="pq">“${esc(c[1])}”</div>` : ""}`;
+}
+function openStore(s) {
+  if (focusPopup) focusPopup.remove();
+  focusPopup = new maplibregl.Popup({ offset: 12, maxWidth: "290px" }).setLngLat([s.ln, s.la]).setHTML(storePopup(s)).addTo(map);
+}
+function focusStore(s, btn) {
+  document.querySelectorAll('.sp[aria-pressed="true"]').forEach((b) => b.setAttribute("aria-pressed", "false"));
+  if (btn) btn.setAttribute("aria-pressed", "true");
+  if (!catsMap.includes(s.k)) { catsMap = orderedIds(catsMap, s.k, true); renderCatChecks(); applyFilters(false); }
+  map.getSource("focus").setData({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [s.ln, s.la] } });
+  map.once("moveend", () => openStore(s));
+  map.flyTo({ center: [s.ln, s.la], zoom: Math.max(map.getZoom(), 16.8), pitch: PITCH, duration: reduced ? 0 : 1000, essential: true, padding: { right: cardW(), left: 0, top: 0, bottom: 0 } });
+  if (!wide()) $("map").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+// Rê chuột: tối đa một lần truy vấn mỗi khung hình, bỏ qua khi bản đồ đang di chuyển
+const interactive = (list) => list.filter((l) => map.getLayer(l) && map.getLayoutProperty(l, "visibility") !== "none");
+let hoverPt = null, hoverReq = 0;
+map.on("mousemove", (e) => {
+  if (!D || drawMode) return;
+  hoverPt = e.point;
+  if (!hoverReq) hoverReq = requestAnimationFrame(() => {
+    hoverReq = 0;
+    if (map.isMoving()) return;
+    const fs = map.queryRenderedFeatures(hoverPt, { layers: interactive(["stores", "zlabels", "bars", "zones-fill"]) });
+    const f = fs.find((x) => x.layer.id !== "stores"), z = f ? f.properties.z : null;
+    if (hoverZ !== z) { if (hoverZ != null) setZoneState(hoverZ, "hover", false); hoverZ = z; if (z != null) setZoneState(z, "hover", true); }
+    map.getCanvas().style.cursor = fs.length ? "pointer" : "";
+  });
+});
+map.on("mouseout", () => { if (hoverZ != null) setZoneState(hoverZ, "hover", false); hoverZ = null; });
+map.on("click", (e) => {
+  if (!D || drawMode) return;
+  const f = map.queryRenderedFeatures(e.point, { layers: interactive(["stores", "zlabels", "bars", "zones-fill"]) })[0];
+  if (!f) return;
+  if (f.layer.id === "stores") openStore(STORES[f.properties.i]);
+  else if (!(sel.kind === "zone" && sel.z === f.properties.z)) selectZone(f.properties.z);
+});
+
+/* ---------- Biểu đồ (SVG) ---------- */
+// Cột 3D như mẫu: mặt trước đổ dốc màu, mặt trên sáng, mặt bên tối; nhãn % trên đỉnh; tooltip khi rê chuột
+function barChart(items) {
+  const W = 330, H = 196, top = 30, bottom = 40, n = items.length, dx = 8, dy = 5;
+  if (!n) return `<p class="note">Chọn ít nhất một loại hình ở cột “Biểu đồ” trong bộ lọc.</p>`;
+  const slot = (W - dx) / n, bw = Math.min(34, slot - 14), base = H - bottom, maxV = Math.max(...items.map((d) => d.value), .0001);
+  const defs = items.map((d, i) => `<linearGradient id="bg${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${shade(d.color, .18)}"/><stop offset="1" stop-color="${shade(d.color, -.12)}"/></linearGradient>`).join("");
+  const bars = items.map((d, i) => {
+    const x = i * slot + (slot - bw) / 2, h = Math.max(2, d.value / maxV * (base - top)), y = base - h, lines = d.label.split(" ");
+    return `<g data-tip="${esc(`<i style="background:${d.color}"></i>${d.full}: ${d.count} cơ sở (${Math.round(d.value * 100)}%)`)}">
+      <rect x="${i * slot}" y="0" width="${slot}" height="${H}" fill="transparent"/>
+      <ellipse cx="${x + bw / 2 + dx / 2}" cy="${base + 1}" rx="${bw / 2 + 6}" ry="4" fill="#1F3A4D" opacity=".12"/>
+      <g class="grow" style="animation-delay:${i * 45}ms">
+        <path d="M${x + bw},${y} l${dx},${-dy} V${base - dy} l${-dx},${dy} Z" fill="${shade(d.color, -.28)}"/>
+        <rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="url(#bg${i})"/>
+        <path d="M${x},${y} l${dx},${-dy} h${bw} l${-dx},${dy} Z" fill="${shade(d.color, .38)}"/>
+      </g>
+      <text x="${x + bw / 2 + dx / 2}" y="${y - dy - 7}" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--card-ink)">${Math.round(d.value * 100)}%</text>
+      <line x1="${x + bw / 2}" x2="${x + bw / 2}" y1="${base + 4}" y2="${base + 9}" stroke="var(--card-muted)"/>
+      ${lines.map((t, k) => `<text x="${x + bw / 2}" y="${base + 21 + k * 12}" text-anchor="middle" font-size="10.5" fill="var(--card-muted)">${esc(t)}</text>`).join("")}
+    </g>`;
+  }).join("");
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ tỷ lệ loại hình kinh doanh"><defs>${defs}</defs>${bars}</svg><div class="tip" hidden></div></div>`;
+}
+// Đường: tỷ lệ (%) bình luận theo loại hình, trục y 0–100%, chấm tròn có viền nền, crosshair + tooltip
+function lineChart(series, labels) {
+  const W = 330, H = 176, L = 36, R = 8, T = 8, B = 24, n = labels.length;
+  const X = (i) => L + (n === 1 ? 0 : i * (W - L - R) / (n - 1)), Y = (v) => T + (1 - v / 100) * (H - T - B);
+  const grid = [0, 25, 50, 75, 100].map((v) => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--card-line)"/>
+    <text x="${L - 7}" y="${Y(v) + 3.5}" text-anchor="end" font-size="10" fill="var(--card-muted)">${v}%</text>`).join("");
+  const step = Math.max(1, Math.ceil(n / 7));
+  const xl = labels.map((t, i) => (i % step === 0) ? `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--card-muted)">${t}</text>` : "").join("");
+  const lines = series.map((s) => {
+    let d = "", pen = false;
+    s.values.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; });
+    const dots = n <= 14 ? s.values.map((v, i) => v == null ? "" : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3" fill="${s.color}" stroke="var(--card)" stroke-width="1.4"/>`).join("") : "";
+    return `<path class="draw" pathLength="1" d="${d}" fill="none" stroke="${s.color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>${dots}`;
+  }).join("");
+  const data = esc(JSON.stringify({ labels, series: series.map((s) => ({ l: s.label, c: s.color, v: s.values })) }));
+  return `<div class="chart line" data-series="${data}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ xu hướng theo thời gian">${grid}${xl}${lines}
+    <line class="xh" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--card-muted)" stroke-dasharray="3 3" visibility="hidden"/>
+    <rect class="hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div class="tip" hidden></div></div>`;
+}
+function bindCharts(root) {
+  root.querySelectorAll(".chart").forEach((ch) => {
+    const tip = ch.querySelector(".tip"), svg = ch.querySelector("svg");
+    const showTip = (html, x, y) => { tip.innerHTML = html; tip.hidden = false; tip.style.left = x + "px"; tip.style.top = y + "px"; };
+    if (ch.classList.contains("line")) {
+      const { labels, series } = JSON.parse(ch.dataset.series), xh = svg.querySelector(".xh"), hit = svg.querySelector(".hit");
+      hit.addEventListener("mousemove", (e) => {
+        const r = svg.getBoundingClientRect(), k = 330 / r.width, x = (e.clientX - r.left) * k;
+        const L = 36, Rr = 8, n = labels.length, i = Math.max(0, Math.min(n - 1, Math.round((x - L) / ((330 - L - Rr) / Math.max(1, n - 1)))));
+        const px = L + (n === 1 ? 0 : i * (330 - L - Rr) / (n - 1));
+        xh.setAttribute("x1", px); xh.setAttribute("x2", px); xh.setAttribute("visibility", "visible");
+        const rows = series.filter((s) => s.v[i] != null).sort((a, b) => b.v[i] - a.v[i]).map((s) => `<i style="background:${s.c}"></i>${esc(s.l)}: ${Math.round(s.v[i])}%`).join("<br>");
+        showTip(`<b>${labels[i]}</b><br>${rows || "Không có bình luận"}`, px / k, 6);
+      });
+      hit.addEventListener("mouseleave", () => { tip.hidden = true; xh.setAttribute("visibility", "hidden"); });
+    } else {
+      ch.querySelectorAll("[data-tip]").forEach((g) => {
+        g.addEventListener("mouseenter", () => { const r = g.getBoundingClientRect(), cr = ch.getBoundingClientRect(); showTip(g.dataset.tip, r.left - cr.left + r.width / 2, 12); });
+        g.addEventListener("mouseleave", () => { tip.hidden = true; });
+      });
+    }
+  });
+}
+// Xu hướng: gộp số bình luận theo ngày thành các mốc, tính tỷ lệ % giữa các loại hình đang bật
+function trendSeries(trends, range) {
+  const days = D.meta.trend_days || 90, size = range === 7 ? 1 : range === 30 ? 5 : 7, nb = Math.floor(Math.min(range, days) / size);
+  const end = new Date(D.meta.trend_end + "T00:00:00"), labels = [], cs = catsChart;
+  const sums = cs.map(() => new Array(nb).fill(0));
+  for (let b = 0; b < nb; b++) {
+    const from = days - (nb - b) * size;
+    cs.forEach((c, ci) => trends.forEach((t) => { for (let d = from; d < from + size; d++) sums[ci][b] += (t && t[c] ? t[c][d] : 0) || 0; }));
+    const dt = new Date(end); dt.setDate(end.getDate() - (nb - 1 - b) * size);
+    labels.push(`${String(dt.getDate()).padStart(2, "0")}/${String(dt.getMonth() + 1).padStart(2, "0")}`);
+  }
+  const totals = labels.map((_, b) => sums.reduce((a, s) => a + s[b], 0));
+  const series = cs.map((c, ci) => ({ label: cShort(c), color: cColor(c), values: sums[ci].map((v, b) => totals[b] ? v / totals[b] * 100 : null) }));
+  return { series, labels, n: totals.reduce((a, b) => a + b, 0) };
+}
+
+/* ---------- Thẻ chi tiết ---------- */
+const ICON = {
+  store: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></svg>`,
+  area: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>`,
+  price: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1 1.7 3 2 3 1 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2m0 8v2"/></svg>`,
+  star: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/></svg>`,
+  x: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>`,
+};
+const box = (icon, label, value) => `<div class="box">${ICON[icon]}<span>${label}</span><b>${value}</b></div>`;
+const rating = (r) => r == null ? "–" : `<span class="star">★</span> ${r.toFixed(2).replace(".", ",")}`;
+const head = (title, close) => `<div class="dhead"><h2>${title}</h2>${close ? `<button class="x" id="btn-close" type="button" aria-label="${close}">${ICON.x}</button>` : ""}</div>`;
+const isSim = () => D && [D.meta.source.prices, D.meta.source.reviews].includes("sim");
+function composition(counts, total) {
+  const cs = CATS.filter((c) => catsChart.includes(c.id));
+  const items = cs.map((c) => ({ label: cShort(c.id), full: c.label, value: total ? (counts[c.id] || 0) / total : 0, count: counts[c.id] || 0, color: cColor(c.id) }));
+  const rows = cs.map((c) => `<li><span class="dot" style="background:${cColor(c.id)}"></span><span>${esc(c.label)}</span>
+    <span class="v">${fmtN(counts[c.id] || 0)}<small>(${total ? Math.round((counts[c.id] || 0) / total * 100) : 0}%)</small></span></li>`).join("");
+  return `<section class="sec"><h3>Tỷ lệ loại hình kinh doanh</h3>${barChart(items)}</section>
+    <section class="sec"><h3>Chi tiết theo số lượng cơ sở</h3><ul class="rows">${rows}</ul>`;
+}
+function trendSection(trends) {
+  if (!D.meta.trend_end) return "";
+  const { series, labels, n } = trendSeries(trends, trendRange), idx = [7, 30, 90].indexOf(trendRange);
+  return `<section class="sec"><h3>Xu hướng theo thời gian <small>${fmtN(n)} bình luận${isSim() ? '<span class="tagline">giả lập</span>' : ""}</small></h3>
+    <div class="tabs" role="tablist"><span class="thumb" style="transform:translateX(${idx * 100}%)"></span>${[7, 30, 90].map((r) => `<button type="button" role="tab" data-range="${r}" aria-selected="${r === trendRange}">${r} ngày</button>`).join("")}</div>
+    ${lineChart(series, labels)}
+    <div class="leg">${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join("")}</div>
+    ${n < 30 ? `<p class="note" style="margin-top:10px">Ít bình luận trong khoảng này nên tỷ lệ dao động mạnh.</p>` : ""}</section>`;
+}
+let topList = [];
+function topSection(S) {
+  topList = S.filter((s) => catsChart.includes(s.k)).sort((a, b) => ((b.r || 0) * Math.log1p(b.rc)) - ((a.r || 0) * Math.log1p(a.rc))).slice(0, 5);
+  if (!topList.length) return "";
+  return `<section class="sec"><h3>Cơ sở nổi bật</h3><ul class="top">${topList.map((s, i) => `<li><button type="button" class="sp" data-k="${i}" aria-pressed="false" title="Xem trên bản đồ">
+    <span><span style="color:${cColor(s.k)}">●</span> ${esc(s.n)}</span><span class="p">${s.r != null ? `<span class="star">★</span> ${s.r.toFixed(1)} · ` : ""}${fmtRange(s.pmin, s.pmax)}</span></button></li>`).join("")}</ul></section>`;
+}
+const kwSection = (kw) => kw && kw.length ? `<section class="sec"><h3>Từ khoá bình luận</h3><div class="chips">${kw.map((k) => `<span class="kw">${esc(k)}</span>`).join("")}</div></section>` : "";
+const priceSection = (price, rate) => `<section class="sec"><h3>Giá &amp; đánh giá ${isSim() ? '<small><span class="tagline">giả lập</span></small>' : ""}</h3><div class="boxes" style="margin-top:0">${box("price", "Giá phổ biến mỗi người", fmtRange(price?.[0], price?.[1]))}${box("star", "Đánh giá TB", rating(rate))}</div></section>`;
+function setDetail(html, keepScroll) {
+  const el = $("detail"), y = el.scrollTop;
+  el.innerHTML = `<div class="${keepScroll ? "" : "in"}">${html}</div>`;
+  el.scrollTop = keepScroll ? y : 0;
+}
+function finish(onClose) {
+  const el = $("detail");
+  if ($("btn-close")) $("btn-close").onclick = onClose;
+  el.querySelectorAll(".sp").forEach((b) => b.onclick = () => focusStore(topList[+b.dataset.k], b));
+  el.querySelectorAll("[data-range]").forEach((b) => b.onclick = () => { trendRange = +b.dataset.range; rerender(true); });
+  el.querySelectorAll("[data-zone]").forEach((b) => b.onclick = () => selectZone(+b.dataset.zone));
+  el.querySelectorAll("[data-tone]").forEach((b) => b.onclick = () => { commentTone = b.dataset.tone; rerender(true); });
+  const openTab = (id) => { zoneTab = id; rerender(true); $("detail").scrollTop = 0; $(`ztab-${id}`).focus({ preventScroll: true }); };
+  el.querySelectorAll("[data-ztab]").forEach((b) => {
+    b.onclick = () => openTab(b.dataset.ztab);
+    b.onkeydown = (e) => {
+      const ids = ZONE_TABS.map((t) => t.id), i = ids.indexOf(b.dataset.ztab);
+      const next = e.key === "ArrowRight" ? ids[(i + 1) % ids.length] : e.key === "ArrowLeft" ? ids[(i - 1 + ids.length) % ids.length] : e.key === "Home" ? ids[0] : e.key === "End" ? ids[ids.length - 1] : null;
+      if (next) { e.preventDefault(); openTab(next); }
+    };
+  });
+  bindCharts(el);
+}
+const avg = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+const commonBand = (S) => {   // khoảng giá nhiều quán có nhất, bằng nhau thì lấy khoảng thấp hơn
+  const count = new Map(), key = (s) => `${s.pmin}|${s.pmax}`;
+  S.filter((s) => s.pmin != null).forEach((s) => { const k = key(s), c = count.get(k) || { n: 0, band: [s.pmin, s.pmax] }; c.n++; count.set(k, c); });
+  return [...count.values()].sort((a, b) => b.n - a.n || a.band[0] - b.band[0])[0]?.band ?? null;
+};
+const avgRating = (S) => avg(S.filter((s) => s.r != null).map((s) => s.r));
+
+/* Vì sao có tên này: thẻ số liệu của cả kiểu khu vực + cơ cấu của chính vùng này so với mức chung */
+const pct = (v) => `${Math.round(v * 100)}%`, times = (v) => `×${v.toFixed(1).replace(".", ",")}`;
+function whyCard(w, color, dir) {
+  const g = D.groups.find((x) => x.id === w.g), max = Math.max(w.share, g.city) / .9;
+  return `<div class="why-c"><div class="why-h"><span>${esc(g.label)}</span><span class="lift ${dir}">${times(w.lift)}</span></div>
+    <div class="why-n"><b>${pct(w.share)}</b> số quán · mức chung ${pct(g.city)}</div>
+    <div class="why-bar" title="Vạch đứng là mức chung"><i style="width:${w.share / max * 100}%;background:${color}"></i><s style="left:${g.city / max * 100}%"></s></div>
+    <div class="why-d">${esc(g.detail)}</div></div>`;
+}
+function whySection(Z, T) {
+  const total = Object.values(Z.counts).reduce((a, b) => a + b, 0) || 1, why = T.why || { top: [] };
+  const rows = D.groups.map((g) => { const share = (Z.counts[g.id] || 0) / total; return { ...g, share, lift: g.city ? share / g.city : 0 }; }).sort((a, b) => b.lift - a.lift);
+  return `<section class="sec"><h3>Vì sao có tên này <small>số liệu cả kiểu khu vực</small></h3>
+    <div class="zrow"><span class="dot" style="background:${tColor(Z.t)}"></span><b>${esc(T.name)}</b></div>
+    ${why.top.length ? `<div class="why-k">NHIỀU HƠN MỨC CHUNG</div>${why.top.map((w) => whyCard(w, tColor(Z.t), "up")).join("")}` : `<p class="note" style="margin-top:10px">Không có nhóm nào vượt hẳn mức chung nên gọi là khu hỗn hợp.</p>`}
+    ${why.low ? `<div class="why-k">ÍT HƠN MỨC CHUNG</div>${whyCard(why.low, "var(--card-muted)", "down")}` : ""}
+    <p class="note" style="margin-top:10px">Tên mô tả cơ cấu quán, không nói lên đối tượng khách hàng.</p></section>
+    <section class="sec"><h3>Vùng này so với mức chung <small>riêng ${esc(Z.name)}</small></h3>
+    <ul class="rows">${rows.map((g) => `<li title="${esc(g.detail)}"><span class="dot" style="background:${g.lift >= 1.15 && g.share >= .05 ? tColor(Z.t) : "var(--card-line)"}"></span><span>${esc(g.label)}<br><small class="note">Mức chung ${pct(g.city)}</small></span>
+      <span class="v ${g.lift >= 1.15 ? "up" : g.lift < 1 / 1.15 ? "down" : ""}">${pct(g.share)}<small>${times(g.lift)}</small></span></li>`).join("")}</ul></section>`;
+}
+function subSection(S) {
+  const counts = {};
+  S.forEach((s) => { counts[s.sub] = (counts[s.sub] || 0) + 1; });
+  const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  if (!rows.length) return "";
+  return `<section class="sec"><h3>Nhóm món chi tiết</h3><ul class="rows">${rows.map(([k, v]) => `<li style="grid-template-columns:1fr auto"><span>${esc(k)}</span>
+    <span class="v">${fmtN(v)}<small>(${Math.round(v / S.length * 100)}%)</small></span></li>`).join("")}</ul></section>`;
+}
+/* Quán theo mức đánh giá Google và bình luận tích cực của vùng; mỗi quán bấm được để xem trên bản đồ */
+const spBtn = (s, right) => `<button type="button" class="sp" data-k="${topList.push(s) - 1}" aria-pressed="false" title="Xem trên bản đồ">
+  <span><span style="color:${cColor(s.k)}">●</span> ${esc(s.n)}</span><span class="p">${right}</span></button>`;
+const TIERS = [
+  { label: "Đánh giá cao", hint: "từ 4,5 sao", test: (r) => r >= 4.5, rank: (s) => s.r * Math.log1p(s.rc) },
+  { label: "Đánh giá trung bình", hint: "4,0 – dưới 4,5 sao", test: (r) => r >= 4 && r < 4.5, rank: (s) => s.r * Math.log1p(s.rc) },
+  { label: "Đánh giá thấp", hint: "dưới 4,0 sao", test: (r) => r < 4, rank: (s) => s.rc },   // quán thấp điểm: ưu tiên quán có nhiều lượt đánh giá, đáng tin hơn
+];
+function ratingSection(S) {
+  const rated = S.filter((s) => s.r != null && catsChart.includes(s.k));
+  if (!rated.length) return "";
+  return `<section class="sec"><h3>Quán theo mức đánh giá <small>điểm Google Maps</small></h3>${TIERS.map((t) => {
+    const list = rated.filter((s) => t.test(s.r)).sort((a, b) => t.rank(b) - t.rank(a));
+    return `<div class="tier"><div class="tier-h"><span><b>${t.label}</b><small>${t.hint}</small></span><span class="v">${fmtN(list.length)}<small>(${Math.round(list.length / rated.length * 100)}%)</small></span></div>
+      ${list.length ? `<ul class="top">${list.slice(0, 5).map((s) => `<li>${spBtn(s, `<span class="star">★</span> ${s.r.toFixed(1)} · ${fmtN(s.rc)} lượt`)}</li>`).join("")}</ul>` : `<p class="note">Không có quán nào.</p>`}</div>`;
+  }).join("")}</section>`;
+}
+function commentSection(Z, title, note, list, tone) {
+  const items = (list || []).map(([id, stars, text]) => ({ s: Z.stores.find((x) => x.id === id), stars, text })).filter((c) => c.s);
+  if (!items.length) return "";
+  return `<section class="sec"><h3>${title} <small>${note}</small></h3>
+    <ul class="top">${items.map((c) => `<li class="cmt">${spBtn(c.s, `<span class="star ${tone}">★</span> ${c.stars}`)}<p class="pq">“${esc(c.text)}”</p></li>`).join("")}</ul></section>`;
+}
+const goodComments = (Z) => commentSection(Z, "Đánh giá tốt", `${Math.round(Z.pos_rate * 100)}% từ 4 sao, trong ${fmtN(Z.n_rated)} đánh giá`, Z.pos_cm, "");
+const badComments = (Z) => commentSection(Z, "Đánh giá xấu", `${Math.round((Z.neg_rate ?? 0) * 100)}% từ 1–2 sao, trong ${fmtN(Z.n_rated)} đánh giá`, Z.neg_cm, "low");
+let commentTone = "good";   // nút chuyển ở đầu tab Bình luận, để đánh giá xấu không bị khuất dưới đánh giá tốt
+const commentTabs = (Z) => `<div class="tabs" role="tablist" aria-label="Loại đánh giá" style="grid-template-columns:repeat(2,1fr);margin:16px 0 0"><span class="thumb" style="width:calc((100% - 6px)/2);transform:translateX(${commentTone === "good" ? 0 : 100}%)"></span>
+  ${[["good", "Đánh giá tốt", Z.pos_cm], ["bad", "Đánh giá xấu", Z.neg_cm]].map(([id, label, list]) => `<button type="button" role="tab" data-tone="${id}" aria-selected="${id === commentTone}">${label} (${(list || []).length})</button>`).join("")}</div>`;
+/* Chi tiết vùng chia thành các tab; chỉ dựng nội dung của tab đang chọn, tab được giữ khi đổi sang vùng khác */
+const ZONE_TABS = [
+  { id: "overview", label: "Tổng quan", body: (Z) => `${composition(Z.cats, Z.total)}
+    <div class="boxes">${box("store", "Tổng số cơ sở", fmtN(Z.n))}${box("area", "Diện tích vùng", fmtKm2(Z.km2))}${box("area", "Số ô 250 m", fmtN(Z.cells.length))}${box("store", "Mật độ", `${fmtN(Math.round(Z.n / Z.km2))} cơ sở/km²`)}${box("star", "Lượt đánh giá Google", fmtN(Z.reviews))}${box("price", "Cơ sở có dữ liệu giá", fmtN(Z.n_priced ?? 0))}</div></section>
+    ${subSection(Z.stores)}` },
+  { id: "name", label: "Tên vùng", body: (Z, T) => whySection(Z, T) },
+  { id: "trend", label: "Xu hướng", body: (Z) => trendSection([Z.trend]) || `<p class="note" style="margin-top:16px">Chưa có dữ liệu xu hướng.</p>` },
+  { id: "rating", label: "Đánh giá", body: (Z) => `${priceSection(Z.price, Z.rating)}${ratingSection(Z.stores)}` },
+  { id: "comments", label: "Bình luận", body: (Z) => `${commentTabs(Z)}${commentTone === "good" ? goodComments(Z) : badComments(Z)}${kwSection(Z.kw)}` || `<p class="note" style="margin-top:16px">Chưa có bình luận.</p>` },
+];
+let zoneTab = "overview";
+const zoneTabBar = () => `<div class="ztabs" role="tablist" aria-label="Nội dung chi tiết vùng">${ZONE_TABS.map((t) => `<button type="button" role="tab" id="ztab-${t.id}" data-ztab="${t.id}" aria-controls="zpanel" aria-selected="${t.id === zoneTab}" tabindex="${t.id === zoneTab ? 0 : -1}">${t.label}</button>`).join("")}</div>`;
+function renderZone(Z, keep) {
+  topList = [];
+  const T = TYPES[Z.t], tab = ZONE_TABS.find((t) => t.id === zoneTab);
+  setDetail(head("Chi tiết vùng", "Đóng chi tiết vùng") + `
+    <div class="zrow"><span class="dot" style="background:${tColor(Z.t)}"></span><b>${esc(Z.name)} (${fmtKm2(Z.km2)})</b><span class="pill">Đang chọn</span></div>
+    <p class="zsub">${esc(T.name)}</p>
+    ${zoneTabBar()}
+    <div id="zpanel" role="tabpanel" aria-labelledby="ztab-${tab.id}">${tab.body(Z, T)}</div>`, keep);
+  finish(() => overview());
+}
+function renderOverview(keep) {
+  const m = D.meta, counts = {}, S = ZONES.flatMap((z) => z.stores);
+  ZONES.forEach((z) => Object.entries(z.cats).forEach(([c, v]) => counts[c] = (counts[c] || 0) + v));
+  const total = Object.values(counts).reduce((a, b) => a + b, 0), label = (v) => v === "sim" ? "giả lập" : v === "crawl" ? "crawl" : v;
+  setDetail(head("Tổng quan") + `
+    <div class="zrow"><span class="dot" style="background:var(--accent)"></span><b>Toàn khu vực (${fmtKm2(ZONES.reduce((a, z) => a + z.km2, 0))})</b><span class="pill">${ZONES.length} vùng</span></div>
+    <p class="zsub">Chọn một vùng trên bản đồ để xem chi tiết</p>
+    ${composition(counts, total)}
+    <div class="boxes">${box("store", "Tổng số cơ sở", fmtN(total))}${box("area", "Số vùng phân tích", ZONES.length)}</div></section>
+    <section class="sec"><h3>Kiểu khu vực <small>${m.method} · k = ${m.k}</small></h3><ul class="rows">${TYPES.map((t) => {
+      const zs = ZONES.filter((z) => z.t === t.id); if (!zs.length) return "";
+      return `<li class="link" data-zone="${zs[0].id}" title="Xem vùng lớn nhất của kiểu này"><span class="dot" style="background:${tColor(t.id)}"></span><span>${esc(t.name)}</span><span class="v">${zs.length}<small>vùng</small></span></li>`;
+    }).join("")}</ul></section>
+    ${trendSection(ZONES.map((z) => z.trend))}
+    ${priceSection(commonBand(S), avgRating(S))}
+    <section class="sec"><h3>Mô hình <small>giá: ${label(m.source.prices)} · bình luận: ${label(m.source.reviews)}</small></h3>
+      <div class="metrics"><div><b>${m.metrics.silhouette.toFixed(2)}</b><span>Silhouette</span></div><div><b>${m.metrics.davies_bouldin.toFixed(2)}</b><span>Davies–Bouldin</span></div>
+      <div><b>${m.metrics.stability.toFixed(2)}</b><span>Độ ổn định</span></div><div><b>${m.metrics.ari_hc.toFixed(2)} / ${m.metrics.ari_gmm.toFixed(2)}</b><span>Khớp HC / GMM</span></div></div></section>`, keep);
+  finish();
+}
+function renderRegion(keep) {
+  const S = storesInRegion, counts = {}, byZ = {};
+  S.forEach((s) => { counts[s.k] = (counts[s.k] || 0) + 1; byZ[s.z] = (byZ[s.z] || 0) + 1; });
+  const zs = ZONES.filter((z) => byZ[z.id]).sort((a, b) => byZ[b.id] - byZ[a.id]);
+  setDetail(head("Vùng đã khoanh", "Bỏ vùng đã khoanh") + `
+    <div class="zrow"><span class="dot" style="background:var(--accent)"></span><b>${fmtN(S.length)} cơ sở (${fmtKm2(sel.km2)})</b><span class="pill">Đang chọn</span></div>
+    ${S.length ? `${composition(counts, S.length)}
+    <div class="boxes">${box("store", "Tổng số cơ sở", fmtN(S.length))}${box("area", "Diện tích", fmtKm2(sel.km2))}</div></section>
+    <section class="sec"><h3>Theo vùng</h3><ul class="rows">${zs.map((z) => `<li class="link" data-zone="${z.id}"><span class="dot" style="background:${tColor(z.t)}"></span><span>${esc(z.name)} · ${esc(TYPES[z.t].name)}</span><span class="v">${byZ[z.id]}</span></li>`).join("")}
+      ${byZ[-1] ? `<li><span class="dot" style="background:#94A3B8"></span><span>Ngoài vùng phân tích</span><span class="v">${byZ[-1]}</span></li>` : ""}</ul></section>
+    ${priceSection(commonBand(S), avgRating(S))}
+    ${topSection(S)}` : `<p class="note" style="margin-top:12px">Không có cơ sở nào. Thử khoanh rộng hơn.</p>`}`, keep);
+  finish(() => overview(false));
+}
+function renderEmpty(msg) {
+  setDetail(head("Chưa có dữ liệu") + `<p class="note" style="margin-bottom:16px">${esc(msg)}</p>
+    <button class="btn-primary" id="btn-load2" type="button">Chọn file areas.json</button>`);
+  $("btn-load2").onclick = () => $("file-input").click();
+}
+function rerender(keep = true) {
+  if (!D) return;
+  if (sel.kind === "zone") renderZone(ZONES[sel.z], keep); else if (sel.kind === "region") renderRegion(keep); else renderOverview(keep);
+}
+
+/* ---------- Khoanh vùng tự do ---------- */
+const drawLayer = $("draw-layer"), drawLine = $("draw-line"), btnDraw = $("btn-draw");
+let drawMode = false, pts = null;
+function setDrawMode(on) { drawMode = on; drawLayer.hidden = !on; pts = null; drawLine.setAttribute("points", ""); btnDraw.setAttribute("aria-pressed", on); }
+function inPoly(lng, lat, poly) { return inRing(lng, lat, poly); }
+function areaKm2(poly) {
+  const kx = mPerLng(poly.reduce((a, p) => a + p[1], 0) / poly.length) / 1000, ky = M_PER_LAT / 1000;
+  return Math.abs(signedArea(poly.map(([x, y]) => [x * kx, y * ky])));
+}
+const localPt = (e) => { const r = drawLayer.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+drawLayer.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault(); drawLayer.setPointerCapture(e.pointerId); pts = [localPt(e)]; drawLine.setAttribute("stroke", "#2E6E92");
+});
+drawLayer.addEventListener("pointermove", (e) => {
+  if (!pts) return;
+  const p = localPt(e), q = pts[pts.length - 1];
+  if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 4) return;
+  pts.push(p); drawLine.setAttribute("points", pts.map((p) => p.join(",")).join(" "));
+});
+drawLayer.addEventListener("pointerup", () => {
+  if (!pts) return;
+  const sp = pts; pts = null; drawLine.setAttribute("points", "");
+  if (sp.length < 3 || !D) return; // chỉ nhấp/chạm: chưa thành vùng, giữ chế độ vẽ
+  const poly = sp.map((p) => { const ll = map.unproject(p); return [ll.lng, ll.lat]; });
+  setDrawMode(false); clearSelection();
+  storesInRegion = STORES.filter((s) => catsMap.includes(s.k) && inPoly(s.ln, s.la, poly));
+  sel = { kind: "region", km2: areaKm2(poly) };
+  storesInRegion.forEach((s) => map.setFeatureState({ source: "stores", id: s.i }, { in: true }));
+  map.getSource("lasso").setData({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...poly, poly[0]]] } });
+  paintMap(); updateLabels(); renderRegion();
+});
+drawLayer.addEventListener("pointercancel", () => { pts = null; drawLine.setAttribute("points", ""); });
+drawLayer.addEventListener("wheel", (e) => { e.preventDefault(); map.getCanvas().dispatchEvent(new WheelEvent("wheel", e)); }, { passive: false });
+btnDraw.onclick = () => setDrawMode(!drawMode);
+
+/* ---------- Tìm kiếm ---------- */
+const norm = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+let results = [], active = -1;
+function search(q) {
+  const toks = norm(q).trim().split(/\s+/).filter(Boolean);
+  if (!toks.length || !D) return [];
+  const hit = (s) => { const n = norm(s); return toks.every((t) => n.includes(t)); };
+  const out = [];
+  ZONES.forEach((z) => { if (hit(`${z.name} vung ${z.id + 1} ${TYPES[z.t].name}`)) out.push({ kind: "Vùng", label: z.name, sub: TYPES[z.t].name, color: tColor(z.t), go: () => selectZone(z.id) }); });
+  TYPES.forEach((t) => { if (hit(t.name)) { const z = ZONES.find((x) => x.t === t.id); if (z) out.push({ kind: "Kiểu khu vực", label: t.name, color: tColor(t.id), go: () => selectZone(z.id) }); } });
+  PLACES().forEach((w) => { if (hit(`phuong ${w.name}`)) out.push({ kind: "Địa điểm", label: `Phường ${w.name}`, color: "#8A96A8", go: () => { $("f-place").value = w.name; $("f-place").dispatchEvent(new Event("change")); } }); });
+  LANDMARKS.forEach(([n, lng, lat]) => { if (hit(n)) out.push({ kind: "Địa điểm", label: n, color: INK, go: () => map.flyTo({ center: [lng, lat], zoom: 16.4, pitch: PITCH, duration: reduced ? 0 : 1100, essential: true, padding: { right: cardW(), left: 0, top: 0, bottom: 0 } }) }); });
+  CATS.forEach((c) => { if (hit(`${c.label} ${c.detail}`)) out.push({ kind: "Loại hình", label: c.label, sub: c.detail, color: cColor(c.id), go: () => { catsMap = [c.id]; catsChart = [c.id]; renderCatChecks(); applyFilters(); } }); });
+  let ns = 0;
+  for (const s of STORES) { if (ns >= 6) break; if (hit(s.n)) { ns++; out.push({ kind: "Cơ sở", label: s.n, sub: `${s.sub}${s.z >= 0 ? " · " + ZONES[s.z].name : ""}`, color: cColor(s.k), go: () => focusStore(s) }); } }
+  return out.slice(0, 10);
+}
+function showResults() {
+  const list = $("results");
+  list.hidden = !$("q").value.trim(); $("q").setAttribute("aria-expanded", !list.hidden);
+  list.innerHTML = results.length ? results.map((r, i) => `<li><button type="button" role="option" data-i="${i}" aria-selected="${i === active}">
+    <span class="dot" style="background:${r.color}"></span><span>${esc(r.label)}${r.sub ? `<span class="sub">${esc(r.sub)}</span>` : ""}</span><span class="kind">${r.kind}</span></button></li>`).join("")
+    : `<li class="none">Không tìm thấy kết quả</li>`;
+}
+function choose(i) { const r = results[i]; if (!r) return; $("q").value = ""; $("results").hidden = true; $("q").blur(); r.go(); }
+$("q").addEventListener("input", () => { results = search($("q").value); active = -1; showResults(); });
+$("q").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); active = (active + (e.key === "ArrowDown" ? 1 : -1) + results.length) % Math.max(1, results.length); showResults(); }
+  else if (e.key === "Enter") choose(active >= 0 ? active : 0);
+  else if (e.key === "Escape") { $("q").value = ""; $("results").hidden = true; }
+});
+$("results").addEventListener("click", (e) => { const b = e.target.closest("button[data-i]"); if (b) choose(+b.dataset.i); });
+
+/* ---------- Thông báo, menu tài khoản ---------- */
+const fmtTime = (iso) => { const [d, t = ""] = String(iso || "").split("T"), [y, mo, da] = d.split("-"); return `${da}/${mo}/${y}${t ? " lúc " + t.slice(0, 5) : ""}`; };
+function renderNotes() {
+  const m = D.meta, notes = [];
+  if (isSim()) notes.push(["warn", "Giá và bình luận đang là dữ liệu giả lập", "Đặt file crawl vào data/crawl/ rồi chạy lại notebook để thay bằng dữ liệu thật."]);
+  notes.push(["", `Đã cập nhật dữ liệu ${fmtTime(m.generated_at)}`, `${fmtN(m.n_stores)} cơ sở · ${m.n_cells} ô ${m.cell_m} m · ${m.n_zones} vùng`]);
+  notes.push(["", `Mô hình ${m.method} chia ${m.k} kiểu khu vực`, `Silhouette ${m.metrics.silhouette.toFixed(2)} · ổn định ${m.metrics.stability.toFixed(2)} · khớp HC/GMM ${m.metrics.ari_hc.toFixed(2)}/${m.metrics.ari_gmm.toFixed(2)}`]);
+  $("notes").innerHTML = notes.map(([c, t, s]) => `<li><i class="${c}"></i><span>${esc(t)}<small>${esc(s)}</small></span></li>`).join("");
+  $("bell-badge").hidden = store.get("hch-seen", "") === m.generated_at;
+}
+const menus = { bell: [$("btn-bell"), $("menu-bell")], user: [$("btn-user"), $("menu-user")] };
+function toggleMenu(name, force) {
+  Object.entries(menus).forEach(([k, [btn, el]]) => {
+    const open = k === name ? (force ?? el.hidden) : false;
+    el.hidden = !open; btn.setAttribute("aria-expanded", open);
+  });
+  if (name === "bell" && !$("menu-bell").hidden && D) { store.set("hch-seen", D.meta.generated_at); $("bell-badge").hidden = true; }
+}
+$("btn-bell").onclick = (e) => { e.stopPropagation(); toggleMenu("bell"); };
+$("btn-user").onclick = (e) => { e.stopPropagation(); toggleMenu("user"); };
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".search")) $("results").hidden = true;
+  if (!e.target.closest(".menu")) toggleMenu(null);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (drawMode) setDrawMode(false); toggleMenu(null); } });
+const themeState = () => { $("mi-theme-state").textContent = document.documentElement.dataset.theme === "dark" ? "Tối" : "Sáng"; };
+$("mi-theme").onclick = () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next; store.set("hch-theme", next); themeState();
+};
+$("mi-base").onclick = () => { basemap = basemap === "sat" ? "map" : "sat"; store.set("hch-basemap", basemap); applyBasemap(); paintMap(); drawLabels(); };
+$("mi-load").onclick = () => { toggleMenu(null); $("file-input").click(); };
+themeState();
+$("file-input").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try { const data = JSON.parse(await f.text()); await mapReady; load(data); toast(`Đã nạp ${f.name}`); }
+  catch (err) { toast("Không đọc được file: " + err.message); }
+});
+function toast(msg) {
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
+  document.querySelector(".map-wrap").appendChild(t); setTimeout(() => t.remove(), 3200);
+}
+
+/* ---------- Khởi động ---------- */
+(async () => {
+  try {
+    const [r] = await Promise.all([fetch(DATA_URL, { cache: "no-store" }), mapReady]);
+    if (!r.ok) throw new Error(r.status);
+    load(await r.json());
+  } catch (err) {
+    await mapReady; drawLabels();
+    renderEmpty(location.protocol === "file:"
+      ? "Trình duyệt chặn đọc file khi mở trực tiếp. Mở trang qua Live Server/Vercel, hoặc chọn file data/web/areas.json."
+      : `Không tải được ${DATA_URL} (${err.message}). Chạy notebook để tạo file, hoặc chọn file thủ công.`);
+  }
+  drawScale();
+  // Ẩn màn tải khi bản đồ đã vẽ xong lần đầu (tối đa 6 giây nếu mạng chậm)
+  const done = () => $("loading").classList.add("done");
+  map.once("idle", done); setTimeout(done, 6000);
+})();
+</script>
+</body>
+</html>
